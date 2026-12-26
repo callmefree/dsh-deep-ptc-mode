@@ -18,6 +18,11 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 
 **2.9.8 修复** Windows 桌面右下角通知「去 DSH 处理」会切到对应会话，并避免重复聚焦造成的窗口闪动；多题通知可正常前后翻页和提交。卡片草稿在跨端作答或提交成功后不会回填。
 
+## 3.0.5 卡片自动跟进通知（Big Fat Fish）
+
+- 新增 pending 卡片事件通知通道：`GET /deep-ptc/headless/watch`（`after` 游标 + 最长 30 秒长轮询 `wait`）与 0600 JSONL 文件队列 `$DSH_HOME/logs/deep-ptc-headless-watch.jsonl`。卡片等待时发 `pending-card` 事件（完整 `reviewText`、`digest`、快照、task），settle 后发 `card-cleared`。
+- 大肥鱼侧巡检脚本 `deep-ptc-watch`（`--cursor-file` / `--follow` / `--inbox`）与本地守卫服务 `deep-ptc-watch-guard`（容器内常驻 + fn36 systemd timer）。守卫只通知不决策；`POST /decide` 的 actor 与审计规矩不变，自动确认默认仍关。详见 [docs/headless.md](docs/headless.md)。
+
 ## 3.0.4 无头任务控制（Big Fat Fish）
 
 - 任务控制：`GET /deep-ptc/headless/task` 读取任务状态、进度、证据与 verdict；`POST /deep-ptc/headless/task` 支持 `pause` / `resume` / `cancel`（`cancel` 与面板同一路，先发取消调整卡），`actor` 必填并写入审计日志；CLI：`deep-ptc-headless task status|pause|resume|cancel`。

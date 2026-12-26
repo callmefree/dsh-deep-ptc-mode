@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-mode",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "description": "Deep PTC for DeepSeek Harness · Confirm, pause and cancel tasks, verify results with evidence, explore interactive cards, and coordinate Deep Group agents. Native session panel, project rules, deep sleep, virtual DSH and 20 on-demand skills. Headless review, task control, create/message and Deep Group API and CLI for Big Fat Fish.",
   "type": "module",
   "keywords": [
@@ -70,7 +70,8 @@
     "skills/deep-group-member",
     "docs/deep-group-team.zh.md",
     "docs/deep-group-team.md",
-    "docs/headless.md"
+    "docs/headless.md",
+    "scripts/deep-ptc-watch-guard.mjs"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
@@ -208,6 +209,7 @@
     "react-test-renderer": "18.3.1"
   },
   "bin": {
-    "deep-ptc-headless": "./bin/deep-ptc-headless.mjs"
+    "deep-ptc-headless": "./bin/deep-ptc-headless.mjs",
+    "deep-ptc-watch": "./bin/deep-ptc-watch.mjs"
   }
 }

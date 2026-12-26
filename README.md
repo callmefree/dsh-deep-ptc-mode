@@ -18,6 +18,11 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 
 **Fixed in 2.9.8** “Continue in DSH” on the Windows desktop notice now opens the right conversation and avoids repeated-focus flicker. Multi-question notices move between questions and submit normally, and settled card drafts are no longer restored.
 
+## Using 3.0.5 (fork): pending-card watch channel
+
+- Pending cards (task confirmation, question, adjustment, interactive) emit a `pending-card` event to the file queue `$DSH_HOME/logs/deep-ptc-headless-watch.jsonl` and to `GET /deep-ptc/headless/watch` (cursor `after` + up to 30s long poll, `wait`). Each event carries the full `reviewText`, digest, card snapshot and task.
+- Big Fat Fish side: `deep-ptc-watch` patrol CLI (`--cursor-file`, `--follow`, `--inbox`) and the local `deep-ptc-watch-guard` service. Watching is read-only; deciding still uses `POST /decide` with actor + audit. Auto-confirm stays off by default. See [docs/headless.md](docs/headless.md).
+
 ## Using 3.0.4 (fork): headless task control
 
 - Task control: `GET /deep-ptc/headless/task` reads task state, progress, evidence and verdicts; `POST /deep-ptc/headless/task` supports `pause` / `resume` / `cancel` (`cancel` follows the panel path and posts the cancel adjustment card). `actor` is required and every write is audited. CLI: `deep-ptc-headless task status|pause|resume|cancel`.

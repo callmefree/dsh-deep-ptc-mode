@@ -729,6 +729,9 @@
     ],
     "group/runner-context.mjs:BRIDGE_CLI_PATH": "<repo>\\lib\\group\\bridge-cli.mjs",
     "group/runner-context.mjs:MCP_SERVER_PATH": "<repo>\\lib\\group\\mcp-server.mjs",
+    "headless/watch.mjs:WATCH_CLEARED": "card-cleared",
+    "headless/watch.mjs:WATCH_EVENT_VERSION": 1,
+    "headless/watch.mjs:WATCH_PENDING": "pending-card",
     "index.mjs:inject": [
       "agentPresets"
     ],

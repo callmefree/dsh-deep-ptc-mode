@@ -215,6 +215,59 @@ Default: `$DSH_HOME/logs/deep-ptc-headless-audit.jsonl` (mode `0600`; override `
 
 The audit log is checked writable before a write is applied; a broken audit path refuses the write (503) instead of allowing an unaudited action.
 
+## Pending-card watch channel (Big Fat Fish card guard)
+
+Deep PTC can stop mid-run when a card waits for the user (task confirmation, question, task adjustment, interactive card). `GET /pending` and `GET /card` are pull-only: a caller has to ask. The watch channel is the push path so a Big Fat Fish patrol script learns about the new card promptly.
+
+### Event queue and long poll
+
+- Event log (file queue): `$DSH_HOME/logs/deep-ptc-headless-watch.jsonl` (0600; override `DEEP_PTC_WATCH_LOG`). Append-only JSONL, one event per line.
+- Event fields: `v`, `seq` (global monotonic cursor), `time`, `type` (`pending-card` / `card-cleared`), `sessionId`, `cardId`, `rev`, `kind`, `title`, `digest`, `reviewText` (complete G/C/A/questions/adjust rows, same text as `GET /card`), `card` (snapshot), `task`, optional `to: parent`, `agentStatus`.
+- A `pending-card` event is emitted once when a card version becomes waiting (duplicate ledger events do not repeat it). `card-cleared` says a previously announced card is no longer waiting.
+- Read by cursor: pass the last `seq` you processed as `after`.
+
+HTTP (same Bearer auth as every /deep-ptc/headless/* route):
+
+```
+GET /deep-ptc/headless/watch?after=<seq>&wait=<ms>&sessionId=<optional>&limit=<n>
+```
+
+- `after` omitted = start at the tail (`cursor == latestSeq`, no backlog). `after=0` replays from the first event.
+- `wait` is a long-poll wait in ms (0..30000): the request blocks until an event after `after` exists, then returns; on timeout `events: []`. No need to busy-poll.
+- Response: `{ ok, cursor, latestSeq, events, waitedMs }`. Set the next `after` to `cursor`; `limit` default 200.
+- `reviewText` is the complete card text and `card` + `task` are the same snapshot as `GET /card`: no second read is needed to triage. Decide with the normal `POST /decide` (actor + audit required, unchanged). Watching is read-only and needs no actor.
+
+### Big Fat Fish patrol script
+
+`bin/deep-ptc-watch.mjs` (installed as `deep-ptc-watch`) is the Big Fat Fish-side patrol script: `deep-ptc-headless watch` with the watch defaults:
+
+```bash
+# one shot: print new events after the saved cursor (--json = raw events incl. reviewText)
+deep-ptc-watch --cursor-file ~/.dsh/deep-ptc-watch/cursor.json --wait 30000 --json
+
+# follow forever: long poll; append every event to the inbox queue
+deep-ptc-watch --follow --cursor-file ~/.dsh/deep-ptc-watch/cursor.json --inbox ~/.dsh/deep-ptc-watch/inbox.jsonl
+
+# the same via the standard CLI
+deep-ptc-headless watch --after 0 --wait 30000 --json
+```
+
+`--cursor-file` persists the last seq; `--inbox` appends `{...event, receivedAt}` lines. Each inbox line has everything to decide:
+
+1. read `reviewText` (full G/C/A etc.);
+2. call `deep-ptc-headless confirm --session <sessionId> --card <cardId> --rev <rev> --actor big-fat-fish --comment "..."` (or `answer` / `apply` / `reject` / `act` / `dismiss` / `start` — see the decide table);
+3. the decision wakes the waiting step exactly like a web-UI click.
+
+### Local guard service (fn36 host + container resident)
+
+A container-resident daemon plus a host systemd timer keep the watch loop alive across a dsh container restart:
+
+- daemon: `/home/dsh/.dsh/bin/deep-ptc-watch-guard.mjs` (source: `scripts/deep-ptc-watch-guard.mjs`), pid `/home/dsh/.dsh/deep-ptc-watch/guard.pid`, log `/home/dsh/.dsh/logs/deep-ptc-watch-guard.log`; loops `GET /deep-ptc/headless/watch?after=<cursor>&wait=25000` and appends events to `/home/dsh/.dsh/deep-ptc-watch/inbox.jsonl`; cursor `/home/dsh/.dsh/deep-ptc-watch/cursor.json`, state `/home/dsh/.dsh/deep-ptc-watch/guard.state.json`.
+- host systemd: `deep-ptc-watch-guard.timer` (every 1 min) → `deep-ptc-watch-guard.service` → `/usr/local/sbin/deep-ptc-watch-guard.sh`, which via `docker exec dsh` checks/restarts the daemon (covers container restarts).
+- check: `systemctl status deep-ptc-watch-guard.timer`; `docker exec dsh cat /home/dsh/.dsh/deep-ptc-watch/guard.state.json`; tail the inbox.
+
+The guard only notifies: it never calls `/decide`; auto-confirm stays OFF by default.
+
 ## Headless operation matrix (README/docs audit)
 
 | Capability | Status | Notes |
@@ -229,5 +282,6 @@ The audit log is checked writable before a write is applied; a broken audit path
 | Steer / supplementary message without locking cards | Added | `POST /message` with source `deep-ptc-headless`; gate admits it, ledger does not interrupt waiting cards, task card is not demoted |
 | Subagent question cards | Added / verified | `pending` and `card` expose `to: parent` + `parentSessionId`; `decide` answers them; tested |
 | Deep Group state read | Added | `GET /group`; CLI `group` |
+| Pending-card watch channel (file queue + long poll + patrol script) | Added 3.0.5 | `GET /deep-ptc/headless/watch`; `deep-ptc-watch` patrol CLI; `deep-ptc-watch-guard` local service; events carry full `reviewText` |
 | Completion acceptance confirmation | Not available (by design) | The current task system has no user-side completion/acceptance action: the model closes a task only through `task action=complete` with an all-pass verdict and evidence for every goal/acceptance item. The headless channel reads the verdicts/closed state in `GET /task` but does not forge a completion or add a second acceptance state. |
-| Project-card proposals, settings, creative mode, virtual DSH, skill manager, notifications | Not part of this headless surface | These are UI/settings flows; no headless endpoint was added in 3.0.4. |
+| Project-card proposals, settings, creative mode, virtual DSH, skill manager, notifications | Not part of this headless surface | These are UI/settings flows; no headless endpoint was added in 3.0.5. |

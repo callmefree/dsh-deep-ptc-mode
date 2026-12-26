@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.5 · 2026-12-26 (fork)
+
+- 新增 pending 卡片事件通知通道：`GET /deep-ptc/headless/watch`（游标 + 最长 30s 长轮询）与 0600 的 JSONL 文件队列 `$DSH_HOME/logs/deep-ptc-headless-watch.jsonl`；卡片进入等待时产生 `pending-card` 事件（含完整 `reviewText`、`digest`、快照与 task），settle 后产生 `card-cleared`。事件按全局 `seq` 游标读取，重复扫描不重复发。
+- 新增 `deep-ptc-watch` 大肥鱼侧巡检脚本（`cursor-file` / `--follow` / `--inbox`）和 `deep-ptc-watch-guard` 本地守卫服务（容器内常驻 daemon + fn36 systemd timer 拉起）。守卫只通知，不决策。
+- 审计 / actor 规矩不变：`POST /decide` 仍必须带 actor 并写审计；自动确认默认仍为关。`docs/headless.md` 增加 watch 通道与大肥鱼调用说明。
+
 ## 3.0.4 · 2026-12-26 (fork)
 
 - 无头任务控制：`GET /deep-ptc/headless/task` 读取任务状态、进度、逐项证据与 verdict（`checks`/`verdicts`、`readyToComplete`、`execution`）；`POST /deep-ptc/headless/task` 支持 `pause` / `resume` / `cancel`（`cancel` 与面板同一路，经 `deep-ptc-taskcontrol` 的 `request-drop` 发调整卡，确认取消仍在调整卡上 `apply`）。`actor` 必填，全部写操作写入 0600 审计日志；`via: "headless"` 成为任务暂停/恢复的合法来源并记录在 hold/release 中。

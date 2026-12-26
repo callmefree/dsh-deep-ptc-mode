@@ -405,7 +405,7 @@ test('HTTP routes require the headless token and expose health/pending/card/deci
     const server = { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } };
     const ctx = { get: name => name === 'webServer' ? server : undefined, logger: { info() {}, warn() {} } };
     const dispose = installHeadlessRoutes(ctx, service, { logger: { warn() {} } });
-    assert.deepEqual([...routes.keys()].sort(), ['/deep-ptc/headless/audit', '/deep-ptc/headless/card', '/deep-ptc/headless/create', '/deep-ptc/headless/decide', '/deep-ptc/headless/group', '/deep-ptc/headless/health', '/deep-ptc/headless/message', '/deep-ptc/headless/pending', '/deep-ptc/headless/task'].sort());
+    assert.deepEqual([...routes.keys()].sort(), ['/deep-ptc/headless/audit', '/deep-ptc/headless/card', '/deep-ptc/headless/create', '/deep-ptc/headless/decide', '/deep-ptc/headless/group', '/deep-ptc/headless/health', '/deep-ptc/headless/message', '/deep-ptc/headless/pending', '/deep-ptc/headless/task', '/deep-ptc/headless/watch'].sort());
     assert.ok([...routes.values()].every(route => route.auth === 'anonymous'));
     const token = service.expectedToken();
     const auth = { authorization: 'Bearer ' + token };

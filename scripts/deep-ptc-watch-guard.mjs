@@ -17,6 +17,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import http from 'node:http';
 
+// Own agent: the container sets NODE_USE_ENV_PROXY=1 for its external proxy; a keep-alive
+// agent on the loopback API avoids that proxy path (same workaround as headless client.mjs).
+const HTTP_AGENT = new http.Agent({ keepAlive: false });
+
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh');
 const STATE_DIR = process.env.DEEP_PTC_WATCH_STATE_DIR || join(DSH_HOME, 'deep-ptc-watch');
 const LOG_FILE = process.env.DEEP_PTC_WATCH_GUARD_LOG || join(DSH_HOME, 'logs', 'deep-ptc-watch-guard.log');
@@ -30,7 +34,6 @@ const WAIT_MS = Number(process.env.DEEP_PTC_WATCH_WAIT_MS || 25000);
 function log(line) {
   const text = '[' + new Date().toISOString() + '] ' + line + '\n';
   try { mkdirSync(dirname(LOG_FILE), { recursive: true, mode: 0o700 }); appendFileSync(LOG_FILE, text); } catch { /* best effort */ }
-  process.stdout.write(text);
 }
 
 function ensureDir(path) { try { mkdirSync(path, { recursive: true, mode: 0o700 }); } catch { /* ignore */ } }
@@ -44,7 +47,7 @@ function readToken() {
 function getJson(pathname) {
   return new Promise((resolve, reject) => {
     const url = new URL(URL_BASE + pathname);
-    const request = http.request(url, { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + readToken() } }, response => {
+    const request = http.request(url, { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + readToken() }, agent: HTTP_AGENT }, response => {
       const chunks = [];
       response.on('data', chunk => chunks.push(chunk));
       response.on('end', () => {

@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-mode",
-  "version": "3.0.2",
-  "description": "Deep PTC for DeepSeek Harness · Confirm, pause and cancel tasks, verify results with evidence, explore interactive cards, and coordinate Deep Group agents. Native session panel, project rules, deep sleep, virtual DSH and 20 on-demand skills.",
+  "version": "3.0.3",
+  "description": "Deep PTC for DeepSeek Harness · Confirm, pause and cancel tasks, verify results with evidence, explore interactive cards, and coordinate Deep Group agents. Native session panel, project rules, deep sleep, virtual DSH and 20 on-demand skills. Headless card review/confirm API and CLI for Big Fat Fish.",
   "type": "module",
   "keywords": [
     "dsh-plugin",
@@ -56,6 +56,7 @@
     "url": "https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues"
   },
   "files": [
+    "bin",
     "cordis.patch.yml",
     "lib",
     "locale",
@@ -68,7 +69,8 @@
     "COMPATIBILITY.md",
     "skills/deep-group-member",
     "docs/deep-group-team.zh.md",
-    "docs/deep-group-team.md"
+    "docs/deep-group-team.md",
+    "docs/headless.md"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
@@ -130,7 +132,8 @@
     "check:tui": "node tui/scripts/check-manifest.mjs",
     "smoke:group": "node scripts/smoke-deep-group.mjs",
     "check:team-e2e": "node scripts/check-team-e2e.mjs",
-    "check:group-system": "node scripts/check-group-system.mjs"
+    "check:group-system": "node scripts/check-group-system.mjs",
+    "headless": "node bin/deep-ptc-headless.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-base": ">=0.3.0-rc.1",
@@ -203,5 +206,8 @@
     "@deepseek-ai/schemastery": "3.19.0",
     "react": "18.3.1",
     "react-test-renderer": "18.3.1"
+  },
+  "bin": {
+    "deep-ptc-headless": "./bin/deep-ptc-headless.mjs"
   }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.3 · 2026-12-26 (fork)
+
+- 新增无头卡片审查/确认通道（供大肥鱼在无浏览器环境下派活）：读取待处理卡片的完整任务卡全文（G/C/A/K 与引文、备注、任务状态），通过 HTTP API 或 `deep-ptc-headless` CLI 程序化确认任务卡、要求修改（`revise`，支持逐项 `notes`）、回答/提问卡、应用或拒绝调整卡、按按钮与关闭卡片。
+- 所有 `/deep-ptc/headless/*` 路由使用独立 Bearer token（默认 `$DSH_HOME/deep-ptc-headless.token`，0600，自动生成）并在应用决定前校验审计日志可写；决定通过宿主同一 `deep-ptc-card-act` 命令通道下发，保留 `command/run`/`command/done` 日志与卡片回执。
+- 审计日志（JSONL，0600）记录谁（`actor`）确认了什么：会话、卡片、修订、卡片快照与 SHA-256 摘要、决定请求、结果与耗时；失败尝试同样留痕。
+- 自动确认默认关闭，且只对显式白名单会话/策略生效（`DEEP_PTC_AUTO_CONFIRM=1` + `DEEP_PTC_AUTO_CONFIRM_WHITELIST` 或策略文件白名单）；`requiresHostShutdown`、外部协调者、缺目标/验收项或超限的卡片一律跳过并审计；问题卡自动应答必须由精确 `autoAnswer` 规则匹配。
+- 详见 `docs/headless.md`。
+
 ## 3.0.2 · 2026-12-25
 
 - 修复 [#114](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/114)。普通分叉保留来源会话 ID、未标注来源类型且委派深度为 0 时，项目卡页面和提案功能恢复正常，Deep Group 将其识别为主会话。升级后请重启 DSH，再打开原会话。

@@ -18,6 +18,12 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 
 **2.9.8 修复** Windows 桌面右下角通知「去 DSH 处理」会切到对应会话，并避免重复聚焦造成的窗口闪动；多题通知可正常前后翻页和提交。卡片草稿在跨端作答或提交成功后不会回填。
 
+## 3.0.3 无头确认（Big Fat Fish）
+
+- 无头通道读取完整任务卡（G/C/A/K + 引文/备注）并程序化决定：`GET /deep-ptc/headless/card`、`POST /deep-ptc/headless/decide`，或 `deep-ptc-headless show/confirm/revise/answer/act/audit`。
+- 默认必须由大肥鱼审查后确认；自动确认默认关闭且只允许显式白名单策略，所有决定写入 0600 审计日志（谁确认了什么、快照与摘要）。
+- 鉴权使用独立 Bearer token 文件 `$DSH_HOME/deep-ptc-headless.token`；完整 API、策略与审计字段见 [docs/headless.md](docs/headless.md)。
+
 ## 3.0.2 使用指南
 
 **运行要求**　使用 DSH `0.3.0-rc.1` 起的 RC 版本和 Node.js `^24.22.3 || >=26.13.1`。桌面或网页安装 `dsh-deep-ptc-mode@3.0.2`。终端安装 `dsh-deep-ptc-tui@3.0.2-tui`，它会自动引入同版内核。同一 profile 只启用一个版本的入口。

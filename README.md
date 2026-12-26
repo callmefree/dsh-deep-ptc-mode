@@ -18,6 +18,12 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 
 **Fixed in 2.9.8** “Continue in DSH” on the Windows desktop notice now opens the right conversation and avoids repeated-focus flicker. Multi-question notices move between questions and submit normally, and settled card drafts are no longer restored.
 
+## Using 3.0.3 (fork): headless review channel
+
+- Read the full task card (G/C/A/K with quotes, note, task state) and decide programmatically through `GET /deep-ptc/headless/card` + `POST /deep-ptc/headless/decide`, or the `deep-ptc-headless` CLI.
+- Reviewer-gated by default; auto-confirm is OFF unless explicitly enabled for a whitelisted conversation/policy. Every decision is written to a 0600 JSONL audit log (who confirmed what, snapshot, digest, outcome).
+- Uses a dedicated Bearer token at `$DSH_HOME/deep-ptc-headless.token`. See [docs/headless.md](docs/headless.md) for the API, policy schema and audit fields.
+
 ## Using 3.0.2
 
 **Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. Install `dsh-deep-ptc-mode@3.0.2` for desktop or web. For dsh-TUI install `dsh-deep-ptc-tui@3.0.2-tui`, which pulls in the matching core. Enable only one entry point per profile.

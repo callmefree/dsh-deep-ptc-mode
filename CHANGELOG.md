@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.4 · 2026-12-26 (fork)
+
+- 无头任务控制：`GET /deep-ptc/headless/task` 读取任务状态、进度、逐项证据与 verdict（`checks`/`verdicts`、`readyToComplete`、`execution`）；`POST /deep-ptc/headless/task` 支持 `pause` / `resume` / `cancel`（`cancel` 与面板同一路，经 `deep-ptc-taskcontrol` 的 `request-drop` 发调整卡，确认取消仍在调整卡上 `apply`）。`actor` 必填，全部写操作写入 0600 审计日志；`via: "headless"` 成为任务暂停/恢复的合法来源并记录在 hold/release 中。
+- 无头派活与补充消息：`POST /deep-ptc/headless/create` 以 `deep-ptc` 预设新建会话并发送首条任务消息；`POST /deep-ptc/headless/message` 发送 `steer` / `queue` 补充消息，使用独立 `deep-ptc-headless` 消息来源：可释放门禁、可被任务卡引用，但不会把等待中的卡标记为未回答，也不会把已确认任务卡降级为「曾被确认」。
+- 无头覆盖面补齐：`GET /deep-ptc/headless/group` 读取 Deep Group 状态；`pending`/`card` 标出子代理发给主代理的问题卡（`to: "parent"`、`parentSessionId`）并支持经 `decide` 回答；任务状态接口同时覆盖进度、证据、verdict 与 hold/execution 读取。
+- CLI `deep-ptc-headless` 新增 `task status|pause|resume|cancel`（及 `status`/`pause`/`resume`/`cancel` 别名）、`create`、`message`、`group`；HTTP 与 CLI 全部沿用独立 Bearer token 与 0600 审计。
+- 文档 `docs/headless.md` 更新完整接口与功能矩阵说明。
+
 ## 3.0.3 · 2026-12-26 (fork)
 
 - 新增无头卡片审查/确认通道（供大肥鱼在无浏览器环境下派活）：读取待处理卡片的完整任务卡全文（G/C/A/K 与引文、备注、任务状态），通过 HTTP API 或 `deep-ptc-headless` CLI 程序化确认任务卡、要求修改（`revise`，支持逐项 `notes`）、回答/提问卡、应用或拒绝调整卡、按按钮与关闭卡片。

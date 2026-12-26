@@ -18,6 +18,12 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 
 **Fixed in 2.9.8** “Continue in DSH” on the Windows desktop notice now opens the right conversation and avoids repeated-focus flicker. Multi-question notices move between questions and submit normally, and settled card drafts are no longer restored.
 
+## Using 3.0.4 (fork): headless task control
+
+- Task control: `GET /deep-ptc/headless/task` reads task state, progress, evidence and verdicts; `POST /deep-ptc/headless/task` supports `pause` / `resume` / `cancel` (`cancel` follows the panel path and posts the cancel adjustment card). `actor` is required and every write is audited. CLI: `deep-ptc-headless task status|pause|resume|cancel`.
+- Dispatch and supplements: `POST /deep-ptc/headless/create` creates a new `deep-ptc` conversation and sends the first task prompt; `POST /deep-ptc/headless/message` sends a `steer` / `queue` supplement with its own `deep-ptc-headless` source that releases the gate and stays quotable without locking waiting cards or demoting a confirmed task card. CLI: `create`, `message`.
+- Coverage: `GET /deep-ptc/headless/group` reads Deep Group state; subagent question cards appear in `pending` / `card` (`to: parent`) and can be answered through `decide`; question, adjustment and deep-sleep cards keep using `decide`. See [docs/headless.md](docs/headless.md) for the API, permissions, audit fields and feature matrix.
+
 ## Using 3.0.3 (fork): headless review channel
 
 - Read the full task card (G/C/A/K with quotes, note, task state) and decide programmatically through `GET /deep-ptc/headless/card` + `POST /deep-ptc/headless/decide`, or the `deep-ptc-headless` CLI.

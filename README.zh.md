@@ -18,6 +18,13 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 
 **2.9.8 修复** Windows 桌面右下角通知「去 DSH 处理」会切到对应会话，并避免重复聚焦造成的窗口闪动；多题通知可正常前后翻页和提交。卡片草稿在跨端作答或提交成功后不会回填。
 
+## 3.0.4 无头任务控制（Big Fat Fish）
+
+- 任务控制：`GET /deep-ptc/headless/task` 读取任务状态、进度、证据与 verdict；`POST /deep-ptc/headless/task` 支持 `pause` / `resume` / `cancel`（`cancel` 与面板同一路，先发取消调整卡），`actor` 必填并写入审计日志；CLI：`deep-ptc-headless task status|pause|resume|cancel`。
+- 派活与补充：`POST /deep-ptc/headless/create` 新建 `deep-ptc` 会话并发送任务；`POST /deep-ptc/headless/message` 发送 `steer` / `queue` 补充消息，不锁卡、不降级已确认任务卡（独立 `deep-ptc-headless` 来源）；CLI：`create`、`message`。
+- 状态补齐：`GET /deep-ptc/headless/group` 读取 Deep Group 状态；子代理问题卡可在 `pending` / `card` 中识别（`to: parent`）并经 `decide` 回答；问题卡/调整卡/深睡卡应答沿用 `decide`。
+- 完整接口、权限、审计字段与功能矩阵见 [docs/headless.md](docs/headless.md)。
+
 ## 3.0.3 无头确认（Big Fat Fish）
 
 - 无头通道读取完整任务卡（G/C/A/K + 引文/备注）并程序化决定：`GET /deep-ptc/headless/card`、`POST /deep-ptc/headless/decide`，或 `deep-ptc-headless show/confirm/revise/answer/act/audit`。

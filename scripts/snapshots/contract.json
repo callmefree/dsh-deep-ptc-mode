@@ -744,6 +744,7 @@
     ],
     "interaction/gate.mjs:CARD_WAITS": "A card waits for the user. Do not change files, run commands or delegate work. Finish this program and end the step. Only the current card can confirm its decision. If the user types instead, update and re-ask on a new card.",
     "interaction/gate.mjs:HOLD_POLL_MS": 1000,
+    "interaction/headless-input.mjs:HEADLESS_SOURCE": "deep-ptc-headless",
     "interaction/interaction.mjs:FEATURE_OF_KIND": {
       "card": "conversationCards",
       "question": "questionCards",
@@ -1095,7 +1096,8 @@
     "tasks/execution-control.mjs:CONTROL_COMMAND": "deep-ptc-task-control",
     "tasks/execution-control.mjs:CONTROL_VIA": [
       "panel",
-      "tui"
+      "tui",
+      "headless"
     ],
     "tasks/execution-control.mjs:HELD": "Execution is paused: the user asked to wait. Nothing that changes files, runs commands, delegates work, starts deep sleep or closes the task may run until the user resumes it. Answer in the chat, read and search if needed, then end your turn.",
     "tasks/execution-control.mjs:STATES": [
@@ -1170,7 +1172,8 @@
       "card",
       "model",
       "panel",
-      "tui"
+      "tui",
+      "headless"
     ],
     "tasks/task-state.mjs:RECORD_VERSION": 1,
     "tasks/task-state.mjs:STATUSES": [

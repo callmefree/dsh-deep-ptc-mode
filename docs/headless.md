@@ -1,16 +1,28 @@
-# Headless card review and confirmation (Big Fat Fish)
+# Headless review, task control and operations (Big Fat Fish)
 
-This fork adds a headless channel for Deep PTC cards so an external reviewer (Big Fat Fish) can read the full task card (Goals / Constraints / Acceptance / Context) and decide programmatically, without a browser click. It does **not** auto-confirm by default: the reviewer is the gatekeeper. Auto-confirm is opt-in and only accepts explicitly whitelisted conversations/cards.
+This fork adds a headless channel for Deep PTC so an external operator (Big Fat Fish) can read cards and task state, decide cards, control the task run, start conversations and inspect Deep Group state without a browser click. It does **not** auto-confirm by default: the reviewer is the gatekeeper. Auto-confirm is opt-in and only accepts explicitly whitelisted conversations/cards.
 
 ## How it works
 
-Deep PTC already settles every card through one host command:
+Deep PTC settles every card through one host command:
 
 ```
 /deep-ptc-card-act {"action":"answer","id":"<cardId>","rev":1,"via":"headless","answers":{"decision":"confirm"}}
 ```
 
 The headless layer reads the same card ledger the web UI renders and applies decisions through the same `deep-ptc-card-act` command path (the host command service, so the conversation log still records `command/run` / `command/done`). Manual headless decisions use `via: "headless"`; whitelist-policy decisions use `via: "policy"`. Both wake the waiting agent through the normal gate.
+
+Task run control uses the same command the panel buttons use:
+
+```
+/deep-ptc-taskcontrol {"op":"pause","sessionId":"...","via":"headless"}
+/deep-ptc-taskcontrol {"op":"resume","sessionId":"...","rev":7,"via":"headless"}
+/deep-ptc-taskcontrol {"op":"request-drop","sessionId":"...","rev":7,"via":"headless"}
+```
+
+`cancel` maps to the panel's `request-drop`: it posts a task adjustment card asking to cancel the task, and cancellation completes when that card is applied (`apply`). This is deliberately the same two-step path as the panel.
+
+Headless supplements use their own message source, `deep-ptc-headless`. The step gate admits it like the user's chat (so a waiting step can continue), but the card ledger only retires cards on `source.kind === "user"` and the task fold only demotes a confirmed card on a user chat message. A headless supplement therefore stays in the conversation and can be quoted on the task card without locking waiting cards or requiring reconfirmation.
 
 ## Authentication
 
@@ -21,6 +33,8 @@ All `/deep-ptc/headless/*` routes require a dedicated Bearer token:
 - Send `Authorization: Bearer <token>` or `X-Deep-PTC-Token: <token>`.
 - Routes use `auth: "anonymous"` at the DSH web-server layer (to avoid browser cookie exchange) and enforce this token themselves. DSH's trusted-Host/Origin fence still applies; use a trusted host such as `http://172.27.0.2:56870`, `http://192.168.1.36:56870`, or the configured public URL.
 
+Every mutating route requires `actor` (body or `X-Deep-PTC-Actor` header) and checks the 0600 audit log is writable before applying the action. All failures with a valid actor are audited too.
+
 ## HTTP API
 
 Base: `http://172.27.0.2:56870` (or `DEEP_PTC_HEADLESS_URL`).
@@ -28,17 +42,22 @@ Base: `http://172.27.0.2:56870` (or `DEEP_PTC_HEADLESS_URL`).
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/deep-ptc/headless/health` | Service state, auto-confirm policy summary, audit log path |
-| GET | `/deep-ptc/headless/pending[?sessionId=...]` | Waiting cards across live agents (compact list) |
+| GET | `/deep-ptc/headless/pending[?sessionId=...]` | Waiting cards across live agents (compact list; includes subagent cards with `to: parent`) |
 | GET | `/deep-ptc/headless/card?sessionId=...&cardId=...&resume=1` | Full card review: JSON snapshot, digest, `reviewText` (complete G/C/A), task state. Omit `cardId` to get all waiting cards |
-| POST | `/deep-ptc/headless/decide` | Apply a decision |
+| POST | `/deep-ptc/headless/decide` | Apply a card decision (all card kinds) |
+| GET | `/deep-ptc/headless/task?sessionId=...[&resume=1]` | Task status, progress, per-item evidence and verdicts, hold/execution summary, waiting cards |
+| POST | `/deep-ptc/headless/task` | Task control: `op` = `pause` / `resume` / `cancel` |
+| POST | `/deep-ptc/headless/create` | Create a new `deep-ptc` conversation and optionally send its first task prompt |
+| POST | `/deep-ptc/headless/message` | Send a headless `steer` / `queue` supplement without locking waiting cards |
+| GET | `/deep-ptc/headless/group?sessionId=...[&resume=1]` | Deep Group state snapshot for the conversation |
 | GET | `/deep-ptc/headless/audit?limit=50&sessionId=...&cardId=...` | Read the audit log |
 
 ### Decide body
 
 ```json
 {
-  "sessionId": "session-...",
-  "cardId": "task-confirm-1",
+  "sessionId": "dsh-...",
+  "cardId": "taskconfirm-1",
   "rev": 1,
   "decision": "confirm",
   "actor": "big-fat-fish",
@@ -52,35 +71,110 @@ Decisions by card kind:
 
 | Card kind | Decision | Extra fields |
 |---|---|---|
-| `task-confirm` | `confirm` | — |
-| `task-confirm` | `revise` | `note` and/or `notes`: `{ "C2": "make this constraint explicit" }` |
-| `question` / `task-ask` | `answer` | `answers`: `{ "q1": "optionValue", "q2": ["a","b"], "q3": {"custom":"free text"} }` |
-| `task-adjust` | `apply` / `reject` | `skip`: `["r2"]`, `note` |
+| `taskconfirm` | `confirm` | — |
+| `taskconfirm` | `revise` | `note` and/or `notes`: `{ "C2": "make this constraint explicit" }` |
+| `question` / `taskask` | `answer` | `answers`: `{ "q1": "optionValue", "q2": ["a","b"], "q3": {"custom":"free text"} }` |
+| `taskadjust` | `apply` / `reject` | `skip`: `["r2"]`, `note` |
 | `card` (interactive) | `act` / `dismiss` | `key`, optional `values`; `dismiss` accepts optional `said` |
 | `sleep-confirm` | `start` / `revise` | `quota`, `note` |
 
 The server rejects stale `rev` values (`409`, with `currentRev`), cards that are not waiting, wrong card kinds, and missing actor. Failed attempts with a valid actor are audited with `outcome: "error"`.
+
+Subagent question cards (`to: "parent"`) are listed by `pending` and `card` with `to: "parent"` and `parentSessionId`; answer them with `decision: "answer"` against the child's `sessionId`. Their `reviewText` includes `to: parent (subagent question)`.
+
+### Task status body (`GET /task`)
+
+Response fields:
+
+- `task`: `status` (`none` / `pending` / `confirmed` / `was-confirmed` / `done` / `dropped`), `current` version, `title`, `rev`, `rounds`, `paused`, `hold`, `draft`, `closed`, `closedVerdicts` (the last `task action=complete` verdict list recovered from the conversation log when a closed task is read), `version`, `items` (each item with `done: { at, evidence }` when marked), `checks` / `verdicts` (goal and acceptance items with `pass`, `evidence`, `at`), `progress` (`done`, `total`, `open`, `goals`, `acceptance`), `readyToComplete`, `closedTasks`, `messageCount`.
+- `execution`: `state` (`active` / `paused` / `waiting` / `stopped` / `none`), `hasHold`, `holdReason`, `holdSource`, `isStopped`, `waitingCount`, `needsReconfirm`, `rev`.
+- `cards`: waiting cards summary (`cardId`, `rev`, `kind`, `title`, optional `to: parent`).
+- `agent`: id, status, cwd, preset, optional origin/parentSessionId.
+
+Use `resume=1` to load a persisted conversation that is not live.
+
+### Task control body (`POST /task`)
+
+```json
+{
+  "sessionId": "dsh-...",
+  "op": "resume",
+  "rev": 7,
+  "actor": "big-fat-fish",
+  "reason": "optional pause reason"
+}
+```
+
+- `op: "pause"`: records a lasting hold with `source: "headless"` and the optional `reason`. Pausing is idempotent; a stale `rev` still pauses.
+- `op: "resume"`: releases the hold or stopped state. `rev` is required by the command; when omitted in the request the service uses the current task rev and the command still rejects stale revs. Starts at most one continuation round.
+- `op: "cancel"` (alias `request-drop`): posts the cancel adjustment card like the panel. Apply that card with `decide` (`decision: "apply"`) to close the task. `rev` defaults to the current rev.
+- `actor` is required. Missing `actor` is rejected before any command; failures with an actor are audited.
+- Responses include `op`, `commandOp`, `rev`, `commandId`, `result`, `task`, `cards`, `audit`.
+
+### Create body (`POST /create`)
+
+```json
+{
+  "actor": "big-fat-fish",
+  "cwd": "/workspace/project",
+  "prompt": "Build the report and attach evidence"
+}
+```
+
+Creates a new conversation with `agentPreset: "deep-ptc"` through the host Session controller, then sends `prompt` as its first queued user message. `cwd` and `workspaceId` are mutually exclusive; omit both for the host default directory. Omit `prompt` to only create the conversation. Returns `sessionId`, `agentPreset`, `agent` (when live), `prompt`, and the audit entry.
+
+### Message body (`POST /message`)
+
+```json
+{
+  "sessionId": "dsh-...",
+  "actor": "big-fat-fish",
+  "text": "Also check the changelog",
+  "mode": "steer",
+  "summary": "optional notice summary"
+}
+```
+
+`mode` defaults to `steer` (next-step input; starts a turn when idle). `queue` delivers at the next-turn boundary. The message uses source kind `deep-ptc-headless` and is admitted by the step gate without retiring waiting cards or demoting the confirmed task card. The response reports `cardsBefore` and `cardsAfter` so callers can verify waiting cards were not locked.
+
+### Group status (`GET /group`)
+
+Returns `{ ok, sessionId, enabled, agent, state }`. `state` is the Deep Group manager snapshot (`members`, `threads`, `cards`, `authorizations`, `pendingAuth`, `awake`, `team`, `execution`, `workspaceInfo`, ...). When Deep Group is not mounted it returns `{ ok: true, enabled: false, state: null }`. Use `resume=1` for a persisted conversation.
 
 ## CLI
 
 `bin/deep-ptc-headless.mjs` is installed as `deep-ptc-headless`:
 
 ```bash
-# 1. List waiting cards
+# Read
+node bin/deep-ptc-headless.mjs health
 node bin/deep-ptc-headless.mjs pending
-
-# 2. Read the full task card (G/C/A + quotes + note + task state)
 node bin/deep-ptc-headless.mjs show --session <sessionId>
+node bin/deep-ptc-headless.mjs task status --session <sessionId> [--resume]
+node bin/deep-ptc-headless.mjs group --session <sessionId> [--resume]
+node bin/deep-ptc-headless.mjs audit --limit 20 --session <sessionId>
 
-# 3. Decide as the reviewer
+# Decide cards (--actor required)
 node bin/deep-ptc-headless.mjs confirm --session <sessionId> --actor big-fat-fish --comment "G/C/A reviewed"
 node bin/deep-ptc-headless.mjs revise  --session <sessionId> --actor big-fat-fish --note "split C2" --item-note C2="name the changelog file"
 node bin/deep-ptc-headless.mjs answer  --session <sessionId> --actor big-fat-fish --set q1=a
+node bin/deep-ptc-headless.mjs apply   --session <sessionId> --actor big-fat-fish
+node bin/deep-ptc-headless.mjs reject  --session <sessionId> --actor big-fat-fish --note "not now"
+node bin/deep-ptc-headless.mjs start   --session <sessionId> --actor big-fat-fish
 node bin/deep-ptc-headless.mjs act     --session <sessionId> --actor big-fat-fish --key deploy --values '{"plan":"vps"}'
-node bin/deep-ptc-headless.mjs audit --limit 20 --session <sessionId>
+node bin/deep-ptc-headless.mjs dismiss --session <sessionId> --actor big-fat-fish --said "not now"
+
+# Task control (--actor required; top-level aliases pause/resume/cancel also work)
+node bin/deep-ptc-headless.mjs task pause  --session <sessionId> --actor big-fat-fish --reason "waiting for test"
+node bin/deep-ptc-headless.mjs task resume --session <sessionId> --actor big-fat-fish [--rev N]
+node bin/deep-ptc-headless.mjs task cancel --session <sessionId> --actor big-fat-fish [--rev N]
+
+# Create a deep-ptc conversation and dispatch; send a supplement
+node bin/deep-ptc-headless.mjs create --actor big-fat-fish --cwd /workspace/project --prompt "Do the task"
+node bin/deep-ptc-headless.mjs message --session <sessionId> --actor big-fat-fish --text "Also check X" [--mode steer|queue]
 ```
 
-If `--card`/`--rev` are omitted, the CLI uses the sole waiting card in that conversation; with several waiting cards it asks for `--card ID [--rev N]`. Global flags: `--url`, `--token`, `--token-file`, `--json`. Env: `DEEP_PTC_HEADLESS_URL`, `DEEP_PTC_HEADLESS_TOKEN`, `DEEP_PTC_HEADLESS_TOKEN_FILE`, `DEEP_PTC_ACTOR`, `DSH_HOME`.
+If `--card`/`--rev` are omitted, the card CLI uses the sole waiting card in that conversation; with several waiting cards it asks for `--card ID [--rev N]`. Global flags: `--url`, `--token`, `--token-file`, `--json`. Env: `DEEP_PTC_HEADLESS_URL`, `DEEP_PTC_HEADLESS_TOKEN`, `DEEP_PTC_HEADLESS_TOKEN_FILE`, `DEEP_PTC_ACTOR`, `DSH_HOME`.
 
 ## Auto-confirm policy (default OFF, whitelist only)
 
@@ -88,7 +182,7 @@ Auto-confirm is never unconditional:
 
 1. `DEEP_PTC_AUTO_CONFIRM=1` (or the policy file's `autoConfirm.enabled: true`) turns the engine on; it is **off** when neither is set. `DEEP_PTC_AUTO_CONFIRM=0` forces it off.
 2. It does nothing without an explicit whitelist: `DEEP_PTC_AUTO_CONFIRM_WHITELIST=<sid1>,<sid2>` and/or `autoConfirm.whitelist` entries in the policy file.
-3. Only `task-confirm` cards in a whitelisted conversation are auto-confirmed, and only when all safety checks pass: not `requiresHostShutdown`, no external coordinator, has at least one goal and one acceptance item, and item count within `maxItems` (default 100).
+3. Only `taskconfirm` cards in a whitelisted conversation are auto-confirmed, and only when all safety checks pass: not `requiresHostShutdown`, no external coordinator, has at least one goal and one acceptance item, and item count within `maxItems` (default 100).
 4. Question cards are auto-answered only by an exact `autoAnswer` rule (conversation id + card id + answers). They are never auto-answered by the whitelist alone.
 5. Every auto decision and every skipped safety check is audited with `actorSource: "policy"`, `policyRule`, and `via: "policy"`.
 
@@ -99,11 +193,11 @@ Policy file (default `$DSH_HOME/deep-ptc-headless-policy.json`, override `DEEP_P
   "autoConfirm": {
     "enabled": false,
     "whitelist": [
-      { "sessionId": "session-...", "actor": "policy:auto-confirm", "cardKinds": ["task-confirm"], "maxItems": 100 }
+      { "sessionId": "dsh-...", "actor": "policy:auto-confirm", "cardKinds": ["taskconfirm"], "maxItems": 100 }
     ]
   },
   "autoAnswer": [
-    { "sessionId": "session-...", "cardId": "question-1", "answers": { "q1": "a" }, "actor": "policy:auto-answer" }
+    { "sessionId": "dsh-...", "cardId": "question-1", "answers": { "q1": "a" }, "actor": "policy:auto-answer" }
   ]
 }
 ```
@@ -112,12 +206,28 @@ Policy file (default `$DSH_HOME/deep-ptc-headless-policy.json`, override `DEEP_P
 
 Default: `$DSH_HOME/logs/deep-ptc-headless-audit.jsonl` (mode `0600`; override `DEEP_PTC_AUDIT_LOG`). JSONL records include:
 
-- `id`, `time`, `event` (`decision` / `policy-skip`)
+- `id`, `time`, `event` (`decision` / `policy-skip` / `taskcontrol` / `create` / `message`)
 - `actor`, `actorSource` (`request` / `policy`), optional `policyRule`
-- `sessionId`, `cardId`, `rev`, `cardKind`, `cardTitle`, `cardDigest` (SHA-256 of the snapshot the reviewer saw)
-- `snapshot`: full reviewable card content (task items G/C/A/K with quotes, questions/options, adjustment rows, buttons, note, mode, draft)
-- `decision`, `requested` (notes/answers/key/values/comment), `via`
-- `outcome` (`success` / `error` / `skipped`), `httpStatus`, `resultText`, `error`/`errorCode`, `commandId`, `durationMs`
-- `remote` (socket address) and `principal` (when DSH supplies one)
+- Card decisions: `sessionId`, `cardId`, `rev`, `cardKind`, `cardTitle`, `cardDigest` (SHA-256 of the snapshot the reviewer saw), `snapshot` (full reviewable card content), `decision`, `requested`, `via`, `outcome`, `httpStatus`, `resultText`, `error`/`errorCode`, `commandId`, `durationMs`, `remote`, `principal`
+- Task control: `sessionId`, `op`, `commandOp`, `requested` (`rev`, `reason`, `comment`), `via: "headless"`, `outcome`, `httpStatus`, `resultText`, `commandId`, `taskBefore`, `taskAfter`, `cards`, `durationMs`, `remote`, `principal`
+- Create: `sessionId`, `requested` (`cwd`/`workspaceId`, `agentPreset`, `prompt`), `agentPreset`, `prompt`, `outcome`, `httpStatus`
+- Message: `sessionId`, `requested` (`text`, `mode`, `comment`), `mode`, `messageId`, `sourceKind: "deep-ptc-headless"`, `cardsBefore`, `cardsAfter`, `task`, `outcome`, `httpStatus`
 
-The audit log is checked writable before a decision is applied; a broken audit path refuses the decision (503) instead of allowing an unaudited confirmation.
+The audit log is checked writable before a write is applied; a broken audit path refuses the write (503) instead of allowing an unaudited action.
+
+## Headless operation matrix (README/docs audit)
+
+| Capability | Status | Notes |
+|---|---|---|
+| Read waiting cards + full G/C/A/K card review | Existing | `pending`, `card`, `show` |
+| Task confirm / revise | Existing | `decide` `confirm` / `revise` |
+| Question, task-ask, adjust, interactive and sleep-confirm card decisions | Existing (verified) | `decide` `answer` / `apply` / `reject` / `act` / `dismiss` / `start` |
+| Whitelist auto-confirm policy (default off) | Existing | policy file / env |
+| Task status, progress, evidence and verdict read | Added | `GET /task`; CLI `task status` |
+| Task pause / resume / cancel | Added | `POST /task` via `deep-ptc-taskcontrol`; CLI `task pause|resume|cancel`; cancel posts the same adjustment card as the panel |
+| Create a new deep-ptc conversation and dispatch work | Added | `POST /create` via host Session controller (`agentPreset: deep-ptc`) + first prompt; CLI `create` |
+| Steer / supplementary message without locking cards | Added | `POST /message` with source `deep-ptc-headless`; gate admits it, ledger does not interrupt waiting cards, task card is not demoted |
+| Subagent question cards | Added / verified | `pending` and `card` expose `to: parent` + `parentSessionId`; `decide` answers them; tested |
+| Deep Group state read | Added | `GET /group`; CLI `group` |
+| Completion acceptance confirmation | Not available (by design) | The current task system has no user-side completion/acceptance action: the model closes a task only through `task action=complete` with an all-pass verdict and evidence for every goal/acceptance item. The headless channel reads the verdicts/closed state in `GET /task` but does not forge a completion or add a second acceptance state. |
+| Project-card proposals, settings, creative mode, virtual DSH, skill manager, notifications | Not part of this headless surface | These are UI/settings flows; no headless endpoint was added in 3.0.4. |

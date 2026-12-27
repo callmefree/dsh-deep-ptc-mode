@@ -6,6 +6,7 @@
 - 新增卡类型 × 处置矩阵单一事实源 lib/headless/matrix.mjs 与 docs/card-matrix.md：守卫分类、reviewText 尾部处置建议与自动确认安全底线直接引用同一矩阵；矩阵明确区分三标签（Muse 可自答 / 必须问用户 / 默认拒绝）及判定字段。
 - 守卫/watch 覆盖全部会阻塞的卡面：除账本 6 种卡型外，补齐此前静默挂起的 Deep Group cli_approval 与 task_delegation（status=pending_auth，主账本镜像卡无按钮不等待）、宿主原生 approval/request 越权审批、宿主 user-questions/request（含 intent.kind=approval 审批、plan-review、continued 超时未答问题），以及功能开关关闭但仍处于 waiting 的账本卡（附 featureEnabled=false 提示）。所有 pending-card 事件均带完整 reviewText、矩阵分类与 source 字段；POST /decide 支持 source=ledger|group|host-approval|host-question 统一无头处置并写 0600 审计。
 - 自动确认仍默认关：白名单与 per-card autoAnswer 语义不回退，新增 matrixAutoConfirmAllowed 底线校验，外部审批类卡面永不进入自动确认。
+- 修正无头瀑布监听顺序：approval/request 与 user-questions/request 以 global+prepend 注册，自己先拿到请求并调用 next() 并行保留浏览器/远端答题通道；下游返回 unavailable / NO_PROVIDER 不当作答案，仍等 Muse 决策或 abort。
 ## 3.2.0 · 2026-12-26
 
 - 修复 [#117](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/117)。问题卡含有 `effect: "pause"` 选项时，桌面与网页端恢复正常显示，可以选择并提交。

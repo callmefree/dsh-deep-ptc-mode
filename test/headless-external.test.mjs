@@ -19,7 +19,7 @@ function makeHarness(home, { agent = fakeAgent(), state = { v: 2, seq: 1, turn: 
   const agents = { get: id => id === SID ? agent : undefined, list: () => [agent] };
   const services = { agents, ...(userQuestions ? { userQuestions } : {}) };
   const ctx = {
-    on(name, fn) { const list = handlers.get(name) ?? []; list.push(fn); handlers.set(name, list); return () => {}; },
+    on(name, fn, options) { fn.__options = options; const list = handlers.get(name) ?? []; list.push(fn); handlers.set(name, list); return () => {}; },
     get(name) { return services[name]; },
     logger: quiet,
   };
@@ -135,5 +135,37 @@ test('feature-disabled ledger waiting card is still announced (no silent hang) w
     assert.match(ev.reviewText, /featureEnabled=false/u);
     assert.equal(service.listPending()[0].featureEnabled, false);
     await assert.rejects(() => service.decide({ sessionId: SID, cardId: 'question-7', rev: 1, decision: 'answer', answers: { q1: 'x' }, actor: 'muse-test' }), error => error.status === 409);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('waterfall listeners prepend the remote answerer, and unavailable/no-provider delegate does not settle before Muse', async () => {
+  const home = tempHome();
+  try {
+    const { service, handlers, agent } = makeHarness(home);
+    const approval = grab(handlers, 'approval/request');
+    assert.equal(approval.__options.global, true);
+    assert.equal(approval.__options.prepend, true);
+    const questions = grab(handlers, 'user-questions/request');
+    assert.equal(questions.__options.global, true);
+    assert.equal(questions.__options.prepend, true);
+
+    // No browser answerer: next() resolves unavailable. Muse must still be able to answer.
+    let settled = false;
+    const p = approval({ agent, toolName: 'run_code', callId: 'call-u', reason: 'r' }, () => Promise.resolve('unavailable')).then(v => { settled = true; return v; });
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(settled, false, 'unavailable is not an answer');
+    const ev = service.watchLog.all().find(e => e.type === 'pending-card' && e.kind === 'host-approval');
+    assert.ok(ev);
+    await service.decide({ sessionId: SID, cardId: ev.cardId, rev: 1, decision: 'reject', actor: 'muse-test', source: 'host-approval' });
+    assert.equal(await p, 'rejected');
+
+    // No user-questions answerer: next() rejects NO_PROVIDER. Muse can still answer.
+    let settledQ = false;
+    const pq = questions({ agent, questions: [{ id: 'q1', question: 'Q?', options: [{ label: 'A' }] }] }, () => Promise.reject(Object.assign(new Error('no provider'), { code: 'NO_PROVIDER' }))).then(v => { settledQ = true; return v; });
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(settledQ, false, 'NO_PROVIDER is not an answer');
+    const evq = service.watchLog.all().filter(e => e.type === 'pending-card' && e.kind === 'host-question').at(-1);
+    await service.decide({ sessionId: SID, cardId: evq.cardId, rev: 1, decision: 'answer', answers: { q1: 'A' }, actor: 'muse-test', source: 'host-question' });
+    assert.deepEqual(await pq, { answers: [{ id: 'q1', selected: ['A'] }] });
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

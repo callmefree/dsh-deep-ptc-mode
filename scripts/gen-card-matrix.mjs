@@ -1,0 +1,50 @@
+import { matrixRulesForDoc, DISPOSITIONS } from '../lib/headless/matrix.mjs';
+import { writeFileSync } from 'node:fs';
+
+const rules = matrixRulesForDoc();
+const B = String.fromCharCode(96);
+const code = s => B + s + B;
+const esc = s => String(s).replaceAll('|', '\\|').replaceAll('\n', ' ');
+
+const lines = [];
+lines.push('# Deep PTC 卡类型 × 处置矩阵');
+lines.push('');
+lines.push('> 本文件由 ' + code('node scripts/gen-card-matrix.mjs') + ' 从 ' + code('lib/headless/matrix.mjs') + ' 的 ' + code('MATRIX_RULES') + ' 生成，禁止手改；');
+lines.push('> ' + code('test/headless-matrix.test.mjs') + ' 断言本表与代码逐项一致。守卫 ' + code('classifyCard()') + ' / reviewText 的矩阵脚注 / 自动确认底线 ' + code('matrixAutoConfirmAllowed()') + ' 都引用同一份规则。');
+lines.push('');
+lines.push('## 三标签口径（Muse 评审员的默认处置）');
+lines.push('');
+lines.push('- **' + DISPOSITIONS['muse-self'] + '**（' + code('muse-self') + '）：Muse 可依据全文与会话上下文自行处置（confirm/answer/apply/act/dismiss 等），无需等用户。');
+lines.push('- **' + DISPOSITIONS['a' + 'sk-' + 'user'] + '**（' + code('a' + 'sk-' + 'user') + '）：Muse 不得自行决定；把完整 reviewText 通知用户，等用户明确指示后再按对应 decision 执行。');
+lines.push('- **' + DISPOSITIONS['default-deny'] + '**（' + code('default-deny') + '）：默认拒绝；无用户当次明确授权就按拒绝/驳回处置（reject/revise/dismiss），绝不自动放行或授予长期权限。');
+lines.push('');
+lines.push('自动确认策略（' + code('policy.mjs') + '）的硬底线：只允许矩阵中 ' + code('autoConfirmAllowed=true') + ' 的常规任务确认卡进入显式白名单匹配；其余全部永远不可自动确认。自动确认默认关，白名单与 per-card autoAnswer 语义不回退。');
+lines.push('');
+lines.push('## 全量矩阵（' + rules.length + ' 条）');
+lines.push('');
+lines.push('| id | 表面 source | kind | 子类 | 处置 | 判定依据字段 | 处置提示 | waitsFor | watched | autoConfirm |');
+lines.push('|---|---|---|---|---|---|---|---|---|---|');
+for (const r of rules) {
+  lines.push('| ' + [code(r.id), code(r.surface), code(r.kind), esc(r.subtype), '**' + r.dispositionLabel + '** (' + code(r.disposition) + ')', r.judgmentFields.map(code).join(', '), esc(r.decisionHint), String(r.waitsFor), String(r.watched), String(r.autoConfirmAllowed)].join(' | ') + ' |');
+}
+lines.push('');
+lines.push('## 字段判定要点（代码实际枚举）');
+lines.push('');
+lines.push('- 账本卡 kind 的完整枚举（' + code('lib/interaction/bodies.mjs') + '）：' + code('KINDS') + ' = ' + code('card') + ', ' + code('question') + ', ' + code('task-ask') + ', ' + code('task-confirm') + ', ' + code('task-adjust') + ', ' + code('sleep-confirm') + '。' + code('waitsFor(card)') + ' = ' + code('(card.kind ?? "card") !== "card" || !!card.actions?.length') + '：' + code('card') + ' 无 ' + code('actions') + ' 时不等待。');
+lines.push('- ' + code('task-confirm') + '：' + code('requiresHostShutdown === true') + ' 时 ' + code('readConfirmAnswer') + ' 只接受 ' + code('revise') + '（' + code('confirm') + ' 被硬拒）；' + code('coordinator !== "dsh"') + ' 或 ' + code('blocked === true') + ' → 必须问用户；常规 → Muse 可自答（' + code('items[].section') + ' 的 goal/constraint/acceptance/context 与 ' + code('draft/base/task') + '）。');
+lines.push('- ' + code('question') + ' 的 3.2.0 可暂停型：' + code('questions[].options[].effect === "pause"') + '（' + code('pauseChoices') + ' → ' + code('holdFromCard') + '）。选中会使执行 hold 到用户 resume；3.2.0 同时修复该选项列表的 translator 渲染（' + code('ChoiceBlock t') + ' + Boundary）。');
+lines.push('- ' + code('task-adjust') + '：' + code('rows[].op') + ' ∈ add/edit/remove/drop（' + code('ADJUST_OPS') + '）；' + code('drop') + ' 或 ' + code('remove') + ' 的 ' + code('rows[].id') + ' 前缀 ' + code('G/A') + '（goal/acceptance，行无 section 时按 id 首字母）或 ' + code('blocked') + ' → 必须问用户。');
+lines.push('- ' + code('card') + ' 交互按钮：' + code('actions[].run.command') + ' / ' + code('actions[].run.schedules') + ' 会由宿主执行 shell / 删定时任务 → 必须问用户；' + code('actions[].effect === "pause"') + ' → 必须问用户；纯 reply 按钮 → Muse 可自答（' + code('blocks[].name/type/options') + ' 为 choice/field 表单值）。');
+lines.push('- 子代理问题：' + code('to === "parent"') + ' 的 ' + code('question') + ' 卡在子会话账本（' + code('parentSessionId') + '、' + code('origin: "subagent"') + '）；父代理语义 answer_subagent，非用户。');
+lines.push('- Deep Group（group store，' + code('status === "pending_auth"') + '）：' + code('cli_approval') + '（' + code('repro') + ' 全文：$ command / cwd / write: path / network）默认拒绝；' + code('task_delegation') + ' 按 ' + code('from === "user"') + ' 可自答 once，否则必须问用户。');
+lines.push('- 宿主：' + code('approval/request') + ' 瀑布（' + code('toolName/callId/reason/displayReason') + '）默认拒绝（approve→allowed-once 仅用户当轮明确授权）；' + code('user-questions/request') + ' 的 ' + code('questions[].intent.kind === "approval"') + ' 默认拒绝，' + code('"plan-review"') + ' 必须问用户，普通/continued 可自答（答案要用 option label：' + code('{id, selected:[label], custom?}') + '）。');
+lines.push('- 完成 verdict：不是账本卡（' + code('KINDS') + ' 只有 6 种），不等待、不发 pending-card；从 ' + code('GET /deep-ptc/headless/task') + ' 的 ' + code('task.checks[]/verdicts/readyToComplete/closedVerdicts') + ' 读，逐项 ' + code('pass === true && evidence') + ' 才算过。');
+lines.push('');
+lines.push('## 守卫覆盖面（同一矩阵的 watched 列）');
+lines.push('');
+lines.push('- ' + code('watched=true') + ' 的每一行都会在 ' + code('scanWatch') + ' 里产生 ' + code('pending-card') + ' 的完整 ' + code('reviewText') + '（含 ' + code('matrix') + ' 分类与 source）并进入 ' + code('watchLog') + ' / ' + code('deep-ptc-watch-guard') + ' 的 inbox.jsonl。');
+lines.push('- ' + code('ledger-card-display') + ' 与 ' + code('task-verdict') + ' 不是等待面（waitsFor=false），不进 pending-card 流。');
+lines.push('- 未知卡面落入 ' + code('unknown-fallback') + '：仍发通知并必须问用户 —— 没有静默可挂的卡。');
+lines.push('');
+writeFileSync('docs/card-matrix.md', lines.join('\n') + '\n');
+console.log('wrote docs/card-matrix.md', lines.length, 'lines');

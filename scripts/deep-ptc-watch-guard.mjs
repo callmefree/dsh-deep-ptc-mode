@@ -96,7 +96,10 @@ async function runOnce(waitMs, { quiet = false } = {}) {
   for (const event of events) appendInbox(event);
   const next = Number.isSafeInteger(data.cursor) ? data.cursor : cursor;
   if (next !== cursor) writeCursor(next);
-  const state = writeState({ ok: true, lastPollAt: new Date().toISOString(), lastError: null, cursor: next, latestSeq: data.latestSeq ?? null, lastBatch: events.length, lastEventTime: events.length ? events[events.length - 1].time ?? null : undefined, eventsTotal: (readState().eventsTotal || 0) + events.length });
+  const prevState = readState();
+  const byKind = { ...(prevState.byKind || {}) };
+  for (const event of events) { const k = String(event.source || 'ledger') + ':' + String(event.kind || event.type); byKind[k] = (byKind[k] || 0) + 1; }
+  const state = writeState({ ok: true, lastPollAt: new Date().toISOString(), lastError: null, cursor: next, latestSeq: data.latestSeq ?? null, lastBatch: events.length, lastEventTime: events.length ? events[events.length - 1].time ?? null : undefined, eventsTotal: (prevState.eventsTotal || 0) + events.length, byKind });
   if (!quiet) log('polled cursor=' + cursor + ' -> ' + next + ' events=' + events.length + ' latestSeq=' + (data.latestSeq ?? '-'));
   return { data, events };
 }

@@ -80,6 +80,10 @@ Decisions by card kind:
 
 The server rejects stale `rev` values (`409`, with `currentRev`), cards that are not waiting, wrong card kinds, and missing actor. Failed attempts with a valid actor are audited with `outcome: "error"`.
 
+**3.2.1-fork: non-ledger sources.** The same `POST /decide` accepts `source` (default `ledger`): `ledger` = the six ledger card kinds; `group` = Deep Group `cli_approval` / `task_delegation` whose `status === "pending_auth"` (decisions `once` / `session` / `reject`); `host-approval` = the host `approval/request` waterfall (decisions `approve` -> `allowed-once`, `reject`, `cancel`); `host-question` = the host `user-questions/request` waterfall (decisions `answer` with `answers: [{id, selected: [optionLabel], custom?}]` or map, `skip`, `approve` / `reject` for `intent.kind === "approval"`). `GET /pending` and `GET /card` include every source with `source`, `matrix: {ruleId, disposition, dispositionLabel}` and (for ledger) `featureEnabled`. Watch `pending-card` events carry `source` and `matrix` too.
+
+See [docs/card-matrix.md](card-matrix.md) for the full card-type × disposition matrix (single source of truth: `lib/headless/matrix.mjs`, generated document and a consistency test).
+
 Subagent question cards (`to: "parent"`) are listed by `pending` and `card` with `to: "parent"` and `parentSessionId`; answer them with `decision: "answer"` against the child's `sessionId`. Their `reviewText` includes `to: parent (subagent question)`.
 
 ### Task status body (`GET /task`)
@@ -217,6 +221,8 @@ The audit log is checked writable before a write is applied; a broken audit path
 
 ## Pending-card watch channel (Big Fat Fish card guard)
 
+**3.2.1-fork full-surface coverage.** Every waiting surface is announced with its complete `reviewText` and its matrix disposition — no card type hangs silently: the six ledger kinds (also when `featureEnabled: false`), Deep Group `cli_approval` / `task_delegation` (`pending_auth`), host `approval/request`, host `user-questions/request` (incl. `intent.kind: approval`, `plan-review`, timed-out `continued`). See [docs/card-matrix.md](card-matrix.md) for the full matrix and judgment fields.
+
 Deep PTC can stop mid-run when a card waits for the user (task confirmation, question, task adjustment, interactive card). `GET /pending` and `GET /card` are pull-only: a caller has to ask. The watch channel is the push path so a Big Fat Fish patrol script learns about the new card promptly.
 
 ### Event queue and long poll
@@ -283,5 +289,6 @@ The guard only notifies: it never calls `/decide`; auto-confirm stays OFF by def
 | Subagent question cards | Added / verified | `pending` and `card` expose `to: parent` + `parentSessionId`; `decide` answers them; tested |
 | Deep Group state read | Added | `GET /group`; CLI `group` |
 | Pending-card watch channel (file queue + long poll + patrol script) | Added 3.0.5 | `GET /deep-ptc/headless/watch`; `deep-ptc-watch` patrol CLI; `deep-ptc-watch-guard` local service; events carry full `reviewText` |
+| 3.2.1-fork 全卡面守卫：矩阵 + 非账本卡面 watch/decide | Added 3.2.1-fork | `lib/headless/matrix.mjs` + `docs/card-matrix.md`; watch covers Deep Group pending_auth, host approval/request, host user-questions/request, feature-disabled ledger cards; `POST /decide source=...` |
 | Completion acceptance confirmation | Not available (by design) | The current task system has no user-side completion/acceptance action: the model closes a task only through `task action=complete` with an all-pass verdict and evidence for every goal/acceptance item. The headless channel reads the verdicts/closed state in `GET /task` but does not forge a completion or add a second acceptance state. |
 | Project-card proposals, settings, creative mode, virtual DSH, skill manager, notifications | Not part of this headless surface | These are UI/settings flows; no headless endpoint was added in 3.0.5. |

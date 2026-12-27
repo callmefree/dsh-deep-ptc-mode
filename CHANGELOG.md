@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.2.1-fork · 2026-12-27
+
+- 合并上游 3.0.9（c755dc5，#116 DSH 0.4.0-rc.1 适配）与 3.2.0（7e00257，#117 可暂停问题卡渲染修复），完整保留 fork 无头审查/决策、任务控制、无头建会话与消息、watch 通知通道、守卫服务、actor 必填与审计、默认关闭的自动确认白名单。
+- 新增卡类型 × 处置矩阵单一事实源 lib/headless/matrix.mjs 与 docs/card-matrix.md：守卫分类、reviewText 尾部处置建议与自动确认安全底线直接引用同一矩阵；矩阵明确区分三标签（Muse 可自答 / 必须问用户 / 默认拒绝）及判定字段。
+- 守卫/watch 覆盖全部会阻塞的卡面：除账本 6 种卡型外，补齐此前静默挂起的 Deep Group cli_approval 与 task_delegation（status=pending_auth，主账本镜像卡无按钮不等待）、宿主原生 approval/request 越权审批、宿主 user-questions/request（含 intent.kind=approval 审批、plan-review、continued 超时未答问题），以及功能开关关闭但仍处于 waiting 的账本卡（附 featureEnabled=false 提示）。所有 pending-card 事件均带完整 reviewText、矩阵分类与 source 字段；POST /decide 支持 source=ledger|group|host-approval|host-question 统一无头处置并写 0600 审计。
+- 自动确认仍默认关：白名单与 per-card autoAnswer 语义不回退，新增 matrixAutoConfirmAllowed 底线校验，外部审批类卡面永不进入自动确认。
+## 3.2.0 · 2026-12-26
+
+- 修复 [#117](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/117)。问题卡含有 `effect: "pause"` 选项时，桌面与网页端恢复正常显示，可以选择并提交。
+- 单张卡片渲染出错时只隐藏该卡片，同一会话的其他卡片继续显示。
+- 终端版 3.2.0-tui 同步内核，终端功能没有变化。
+
+## 3.0.9 · 2026-12-26
+
+- 适配 DSH 0.4.0-rc.1（[#116](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/116)）。最低版本要求不变，仍支持 DSH 0.3.0-rc.1 起的 RC 版本。
+- 修复 DSH 0.4.0 下无法识别工作区目录的问题。在子文件夹中打开会话时，项目卡重新保存到工作区根目录，关联工作区和 Deep Group 的工作目录恢复正常。某个工作区的环境记录损坏时，其他工作区不受影响。
+- 修复 DSH 0.4.0 下第三方工具按需加载失效、工具说明全部进入上下文的问题。
+- 如果在 DSH 0.4.0 中用旧版保存过项目卡，子文件夹里可能留有 `PROJECT-CARDS.md`。升级不会自动移动或合并，请核对后把需要的内容并入工作区根目录的同名文件，不要直接覆盖。
+- 终端版 3.0.9-tui 同步更新内核。
+
 ## 3.0.5 · 2026-12-26 (fork)
 
 - 新增 pending 卡片事件通知通道：`GET /deep-ptc/headless/watch`（游标 + 最长 30s 长轮询）与 0600 的 JSONL 文件队列 `$DSH_HOME/logs/deep-ptc-headless-watch.jsonl`；卡片进入等待时产生 `pending-card` 事件（含完整 `reviewText`、`digest`、快照与 task），settle 后产生 `card-cleared`。事件按全局 `seq` 游标读取，重复扫描不重复发。
@@ -21,7 +41,6 @@
 - 审计日志（JSONL，0600）记录谁（`actor`）确认了什么：会话、卡片、修订、卡片快照与 SHA-256 摘要、决定请求、结果与耗时；失败尝试同样留痕。
 - 自动确认默认关闭，且只对显式白名单会话/策略生效（`DEEP_PTC_AUTO_CONFIRM=1` + `DEEP_PTC_AUTO_CONFIRM_WHITELIST` 或策略文件白名单）；`requiresHostShutdown`、外部协调者、缺目标/验收项或超限的卡片一律跳过并审计；问题卡自动应答必须由精确 `autoAnswer` 规则匹配。
 - 详见 `docs/headless.md`。
-
 ## 3.0.2 · 2026-12-25
 
 - 修复 [#114](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/114)。普通分叉保留来源会话 ID、未标注来源类型且委派深度为 0 时，项目卡页面和提案功能恢复正常，Deep Group 将其识别为主会话。升级后请重启 DSH，再打开原会话。

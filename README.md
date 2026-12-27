@@ -1,8 +1,12 @@
 # Deep PTC mode
 
-[中文](README.zh.md) · MIT · [Desktop and web 3.0.2](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/3.0.2) · [Terminal 3.0.2-tui](https://www.npmjs.com/package/dsh-deep-ptc-tui/v/3.0.2-tui)
+[中文](README.zh.md) · MIT · [Desktop and web 3.2.0](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/3.2.0) · [Terminal 3.2.0-tui](https://www.npmjs.com/package/dsh-deep-ptc-tui/v/3.2.0-tui)
 
 Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation, interactive cards and multi-agent collaboration. Review goals, constraints and acceptance checks before work starts. Steer, pause or cancel a task and inspect the evidence for each check. Deep Group supports collaboration with Codex, Claude Code and Antigravity.
+
+**3.2.0** fixes question cards with a “Pauses” option, which failed to render and hid later cards in the same conversation. A card that fails to render no longer affects the others. Restart DSH and reload the page after upgrading.
+
+**3.0.9** adds support for DSH 0.4.0-rc.1. Project cards, linked workspaces and Deep Group use the right workspace folder again, and third-party tools load on demand. Restart DSH after upgrading.
 
 **3.0.2** restores the Project cards view and proposals in affected ordinary forks. Under Settings → Deep PTC → Skills, you can now turn on “Automatically keep all loaded skills”. It defaults to off. Task cards still require your confirmation. Restart DSH after upgrading.
 
@@ -12,11 +16,19 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 
 **2.9.9 · [Group System](docs/deep-group-team.md#group-system)** adds event-driven handoffs, independent reviews, bounded rework and quota-aware scheduling. Approve plans directly in the conversation.
 
-[Install or upgrade](#install-or-upgrade) · [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Compatibility](COMPATIBILITY.md) · [TUI guide](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/blob/v3.0.2/tui/README.md)
+[Install or upgrade](#install-or-upgrade) · [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Compatibility](COMPATIBILITY.md) · [TUI guide](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/blob/v3.2.0/tui/README.md)
 
 **New in 2.9.5** [Choose a team leader, rate members, approve consultations and share temporary cards](docs/deep-group-team.md). Set ratings and relative costs under Deep PTC settings → Deep Group, then appoint an awake member from chat or Team progress. The leader can work alone on simple tasks.
 
 **Fixed in 2.9.8** “Continue in DSH” on the Windows desktop notice now opens the right conversation and avoids repeated-focus flicker. Multi-question notices move between questions and submit normally, and settled card drafts are no longer restored.
+
+## Using 3.2.1-fork (fork): upstream 3.2.0 merge + full-surface card guard
+
+- Merges upstream **3.0.9** (c755dc5, DSH 0.4.0-rc.1 workspace registry and reduced tool SDK adaptation, #116) and **3.2.0** (7e00257, pause-capable question card rendering fix, #117) on top of fork 3.0.5 while keeping every fork headless feature.
+- **Card type × disposition matrix**: authoritative rules in `lib/headless/matrix.mjs`, generated document [docs/card-matrix.md](docs/card-matrix.md), operator guide [docs/headless.md](docs/headless.md). Labels: `Muse 可自答` / `必须问用户` / `默认拒绝`, with exact judgment fields. Every `pending-card` watch event carries `source` (`ledger` | `group` | `host-approval` | `host-question`), `matrix` classification and full `reviewText`.
+- **No silent card hangs**: watch covers all 6 ledger kinds (even when their feature toggle is off, flagged `featureEnabled: false`), Deep Group `cli_approval` and `task_delegation` with `status: "pending_auth"`, host-native `approval/request` escalations and host `user-questions/request` (including `intent.kind: "approval"`, `plan-review`, timed-out `continued`). Decidable via `POST /deep-ptc/headless/decide` with `source`, `actor` and 0600 audit.
+
+## Using 3.2.0
 
 ## Using 3.0.5 (fork): pending-card watch channel
 
@@ -36,8 +48,7 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 - Uses a dedicated Bearer token at `$DSH_HOME/deep-ptc-headless.token`. See [docs/headless.md](docs/headless.md) for the API, policy schema and audit fields.
 
 ## Using 3.0.2
-
-**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. Install `dsh-deep-ptc-mode@3.0.2` for desktop or web. For dsh-TUI install `dsh-deep-ptc-tui@3.0.2-tui`, which pulls in the matching core. Enable only one entry point per profile.
+**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` (this release is verified on `0.4.0-rc.1`) with Node.js `^24.22.3 || >=26.13.1`. Install `dsh-deep-ptc-mode@3.2.0` for desktop or web. For dsh-TUI install `dsh-deep-ptc-tui@3.2.0-tui`, which pulls in the matching core. Enable only one entry point per profile.
 
 - **Confirm decisions.** Typing in chat locks outstanding cards as unanswered. Even if you type “choose B”, submit your choice on the reissued card. Old notifications cannot answer a new revision.
 - **Control work.** Expand the task bar for progress and evidence. Pause until you resume, or select Cancel task and confirm on the adjustment card. Existing changes remain. Stop external jobs separately. A new task version requires fresh approval for unattended work.
@@ -708,13 +719,13 @@ A prompt changes the model's working tendency, not the real token limit or billi
 
 ## Install or upgrade
 
-For the supported Node and DSH versions see the 3.0.2 requirements above.
+For the supported Node and DSH versions see the 3.2.0 requirements above.
 
 ```js
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-mode@3.0.2" })
+plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-mode@3.2.0" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-mode" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-mode-3.0.2.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-mode-3.2.0.tgz"
 ```
 
 Repository locator: `github:lishize20040802-rgb/dsh-deep-ptc-mode`. It installs content actually published there; a local upgrade does not publish to GitHub or npm.

@@ -1,8 +1,9 @@
 name: Sync upstream
 
 # Daily: merge upstream Deep PTC into this fork on a sync branch.
-# Clean merge + tests green  -> push branch, open/update PR for review.
-# Conflicts or tests red     -> fail the run (visible in Actions), no PR.
+# Known conflicts (version files, changelog/readmes) auto-resolve fork-safe:
+# version becomes <upstream patch+1>-fork, docs union-merge.
+# Real code conflicts or red tests fail the run, no PR.
 # Never merges into main and never deploys; production rollout stays manual.
 
 on:
@@ -26,24 +27,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch upstream
+      - name: Fetch upstream and compare versions
         id: up
         run: |
           git remote add upstream https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode.git
           git fetch upstream --tags
-          UP=$(git rev-parse upstream/main)
-          BASE=$(git merge-base HEAD upstream/main)
-          echo "upstream=$UP" >> "$GITHUB_OUTPUT"
-          echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          if [ "$UP" = "$BASE" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Upstream already merged ($UP). Nothing to do."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            git log --oneline "$BASE..$UP" | head -50
-          fi
+          UP_VER=$(git show upstream/main:package.json | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])")
+          FORK_VER=$(python3 -c "import json; print(json.load(open('package.json'))['version'])")
+          echo "upstream version: $UP_VER, fork version: $FORK_VER"
+          python3 - "$UP_VER" "$FORK_VER" <<'EOF' >> "$GITHUB_OUTPUT"
+          import sys
+          up = tuple(int(x) for x in sys.argv[1].split('-')[0].split('.'))
+          fork = tuple(int(x) for x in sys.argv[2].split('-')[0].split('.'))
+          print("changed=" + ("true" if fork <= up else "false"))
+          EOF
 
-      - name: Merge upstream on sync branch
+      - name: Merge upstream on sync branch (fork-safe auto-resolve)
         if: steps.up.outputs.changed == 'true'
         id: merge
         run: |
@@ -52,14 +51,58 @@ jobs:
           BRANCH="sync/upstream-$(git rev-parse --short upstream/main)"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
           git checkout -B "$BRANCH"
-          if git merge --no-edit upstream/main; then
-            echo "conflict=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "conflict=true" >> "$GITHUB_OUTPUT"
-            echo "Merge conflicts:"
-            git diff --name-only --diff-filter=U
-            exit 1
-          fi
+          git merge --no-edit upstream/main || true
+          python3 - <<'EOF'
+          import json, re, subprocess, sys
+
+          def conflicts():
+              out = subprocess.run(['git','diff','--name-only','--diff-filter=U'],
+                                   capture_output=True, text=True).stdout
+              return [l for l in out.splitlines() if l]
+
+          bad = []
+          for f in conflicts():
+              if f in ('CHANGELOG.md', 'README.md', 'README.zh.md'):
+                  s = open(f).read()
+                  s = re.sub(r'<<<<<<< HEAD\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n',
+                             r'\2\1', s, flags=re.S)
+                  open(f, 'w').write(s)
+              elif f == 'package.json':
+                  up = json.loads(subprocess.run(
+                      ['git','show','upstream/main:package.json'],
+                      capture_output=True, text=True).stdout)
+                  ours = json.loads(subprocess.run(
+                      ['git','show','HEAD:package.json'],
+                      capture_output=True, text=True).stdout)
+                  x, y, z = (int(n) for n in up['version'].split('-')[0].split('.'))
+                  merged = dict(up)
+                  merged['version'] = f"{x}.{y}.{z+1}-fork"
+                  merged['description'] = ours.get('description', up.get('description'))
+                  for k in ('scripts', 'dependencies', 'devDependencies'):
+                      if k in ours:
+                          m = dict(up.get(k, {})); m.update(ours[k]); merged[k] = m
+                  json.dump(merged, open(f, 'w'), indent=2, ensure_ascii=False)
+                  open(f, 'a').write('\n')
+              elif f == 'package-lock.json':
+                  subprocess.run(['git','checkout','--theirs',f], check=True)
+                  up = json.loads(subprocess.run(
+                      ['git','show','upstream/main:package.json'],
+                      capture_output=True, text=True).stdout)
+                  x, y, z = (int(n) for n in up['version'].split('-')[0].split('.'))
+                  d = json.load(open(f))
+                  d['version'] = f"{x}.{y}.{z+1}-fork"
+                  if '' in d.get('packages', {}):
+                      d['packages']['']['version'] = d['version']
+                  json.dump(d, open(f, 'w'), indent=2, ensure_ascii=False)
+                  open(f, 'a').write('\n')
+              else:
+                  bad.append(f)
+          if bad:
+              print("Real code conflicts need a human:", bad)
+              sys.exit(1)
+          subprocess.run(['git','add','-A'], check=True)
+          EOF
+          git commit --no-edit || git commit -m "Merge upstream Deep PTC into fork (auto sync)"
 
       - uses: actions/setup-node@v4
         if: steps.up.outputs.changed == 'true'
@@ -84,5 +127,5 @@ jobs:
           else
             gh pr create --base main --head "$BRANCH" \
               --title "Sync upstream Deep PTC ($(git rev-parse --short upstream/main))" \
-              --body "Automated upstream sync. Merge clean and fork tests green in CI. Review before merging; production rollout (plugin install + dsh restart) stays manual."
+              --body "Automated upstream sync. Known version/doc conflicts auto-resolved fork-safe, fork tests green in CI. Review and merge; production rollout (plugin install + dsh restart) stays manual."
           fi

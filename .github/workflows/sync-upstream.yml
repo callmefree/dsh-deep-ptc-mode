@@ -1,0 +1,88 @@
+name: Sync upstream
+
+# Daily: merge upstream Deep PTC into this fork on a sync branch.
+# Clean merge + tests green  -> push branch, open/update PR for review.
+# Conflicts or tests red     -> fail the run (visible in Actions), no PR.
+# Never merges into main and never deploys; production rollout stays manual.
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # daily 02:17 UTC (10:17 Asia/Shanghai)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        id: up
+        run: |
+          git remote add upstream https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode.git
+          git fetch upstream --tags
+          UP=$(git rev-parse upstream/main)
+          BASE=$(git merge-base HEAD upstream/main)
+          echo "upstream=$UP" >> "$GITHUB_OUTPUT"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          if [ "$UP" = "$BASE" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream already merged ($UP). Nothing to do."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git log --oneline "$BASE..$UP" | head -50
+          fi
+
+      - name: Merge upstream on sync branch
+        if: steps.up.outputs.changed == 'true'
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="sync/upstream-$(git rev-parse --short upstream/main)"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          git checkout -B "$BRANCH"
+          if git merge --no-edit upstream/main; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "Merge conflicts:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.up.outputs.changed == 'true'
+        with:
+          node-version: 22
+
+      - name: Run fork tests
+        if: steps.up.outputs.changed == 'true'
+        run: |
+          if [ -f package-lock.json ]; then npm ci --ignore-scripts; else npm install --ignore-scripts; fi
+          npm test
+
+      - name: Push sync branch and open PR
+        if: steps.up.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="${{ steps.merge.outputs.branch }}"
+          git push --force-with-lease origin "$BRANCH"
+          if gh pr view "$BRANCH" >/dev/null 2>&1; then
+            echo "PR already open for $BRANCH"
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "Sync upstream Deep PTC ($(git rev-parse --short upstream/main))" \
+              --body "Automated upstream sync. Merge clean and fork tests green in CI. Review before merging; production rollout (plugin install + dsh restart) stays manual."
+          fi

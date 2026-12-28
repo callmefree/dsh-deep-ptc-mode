@@ -14,11 +14,11 @@ import { createTeamView } from './team-view.js';
 
 export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeatures, openTab, drafts = createCardDrafts({ React }) }) {
   const GROUP_COMMAND = 'deep-ptc-group';
-  const CLI_IDS = ['codex', 'claude', 'antigravity'];
-  const DEFAULT_PERMISSION_ID = { codex: 'auto-review', claude: 'auto', antigravity: 'auto' };
+  const CLI_IDS = ['codex', 'claude', 'antigravity', 'kimi'];
+  const DEFAULT_PERMISSION_ID = { codex: 'auto-review', claude: 'auto', antigravity: 'auto', kimi: 'auto' };
 
-  const MEMBER_TAB_KEY = { codex: 'groupTabCodex', claude: 'groupTabClaude', antigravity: 'groupTabAntigravity' };
-  const MEMBER_NAME = { dsh: 'Deep PTC (DSH)', codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', user: 'You', all: 'All' };
+  const MEMBER_TAB_KEY = { codex: 'groupTabCodex', claude: 'groupTabClaude', antigravity: 'groupTabAntigravity', kimi: 'groupTabKimi' };
+  const MEMBER_NAME = { dsh: 'Deep PTC (DSH)', codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', kimi: 'Kimi Code', user: 'You', all: 'All' };
 
   const PERMISSION_LABEL_KEYS = {
     'auto-review': 'groupPerm_autoReview',

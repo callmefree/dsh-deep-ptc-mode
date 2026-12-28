@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createGroupCatalog } from '../lib/group/group-catalog.mjs';
 import { detectCli, detectClis } from '../lib/group/cli-detect.mjs';
 import { augmentedPath } from '../lib/group/platform-probe.mjs';
@@ -19,25 +22,31 @@ const winEnv = { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', APPDATA: 'C:\\Use
 test('#113: an eval-bootstrapped host can load real file workers through the catalog', () => {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^DEEP_GROUP_.*_PATH$/iu.test(key)) delete env[key];
+  const kimiHome = mkdtempSync(join(tmpdir(), 'dpt-kimi-config-'));
+  writeFileSync(join(kimiHome, 'config.toml'), 'default_model = "kimi-k3.2-flash"\n', 'utf8');
+  env.KIMI_CODE_HOME = kimiHome;
   const child = spawnSync(process.execPath, ['--input-type=module', '--eval', [
     "import { detectClisAsync } from './lib/group/cli-detect-async.mjs';",
     "import { createGroupCatalog } from './lib/group/group-catalog.mjs';",
-    "const customPaths = () => ({codex:process.execPath,claude:process.execPath,antigravity:process.execPath});",
+    "const customPaths = () => ({codex:process.execPath,claude:process.execPath,antigravity:process.execPath,kimi:process.execPath});",
     "const catalog = createGroupCatalog({detect:detectClisAsync,customPaths,onChange(){}});",
     "console.log(JSON.stringify((await catalog.loadClis()).map(r=>[r.id,r.source,r.path===process.execPath])));",
   ].join('\n')], { cwd: new URL('../', import.meta.url), env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  rmSync(kimiHome, { recursive: true, force: true });
   assert.equal(child.status, 0, child.error?.message || child.stderr);
-  assert.deepEqual(JSON.parse(child.stdout), ['codex','claude','antigravity'].map(id => [id,'config',true]));
+  assert.deepEqual(JSON.parse(child.stdout), ['codex','claude','antigravity','kimi'].map(id => [id,'config',true]));
 });
 
 test('custom CLI locations accept a quoted file, a folder and an installation root on different drives', () => {
-  const files = ['E:\\开发 工具\\Codex\\bin\\codex.exe', 'F:\\My Tools\\claude.cmd', 'G:\\agy\\custom.mjs'];
+  const files = ['E:\\开发 工具\\Codex\\bin\\codex.exe', 'F:\\My Tools\\claude.cmd', 'G:\\agy\\custom.mjs', 'H:\\Kimi\\main.mjs'];
   const rows = detectClis({ platform: 'win32', env: winEnv, home: 'C:\\Users\\u', probes: noProbes,
-    customPaths: { codex: '"E:\\开发 工具\\Codex"', claude: 'F:\\My Tools', antigravity: '"G:\\agy\\custom.mjs"' },
-    exists: p => files.includes(p) });
+    customPaths: { codex: '"E:\\开发 工具\\Codex"', claude: 'F:\\My Tools', antigravity: '"G:\\agy\\custom.mjs"', kimi: 'H:\\Kimi\\main.mjs' },
+    exists: p => files.includes(p),
+    readFile: () => 'default_model = "kimi-k3.2-flash"\n' });
   assert.deepEqual(rows.map(r => r.path), files);
   assert.ok(rows.every(r => r.available && r.source === 'config'));
   assert.equal(rows[2].transport, 'node-script');
+  assert.equal(rows[3].transport, 'node-script');
 });
 
 test('PATH handles Unicode and stale overrides, ignoring relative entries and the Antigravity GUI', () => {
@@ -52,10 +61,11 @@ test('PATH handles Unicode and stale overrides, ignoring relative entries and th
 
 test('POSIX custom folders support home expansion, bin and explicit environment precedence', () => {
   for (const platform of ['darwin','linux']) {
-    const files = ['/home/me/tools/bin/codex','/opt/other cli/claude','/custom/antigravity'];
+    const files = ['/home/me/tools/bin/codex','/opt/other cli/claude','/custom/antigravity','/home/me/tools-kimi/bin/kimi'];
     const rows = detectClis({ platform, home: '/home/me', probes: noProbes, exists: p => files.includes(p),
       env: { DEEP_GROUP_CLAUDE_PATH: '/opt/other cli' },
-      customPaths: { codex: '~/tools', claude: '/wrong', antigravity: '/custom' } });
+      customPaths: { codex: '~/tools', claude: '/wrong', antigravity: '/custom', kimi: '~/tools-kimi' },
+      readFile: () => 'default_model = "kimi-k3.2-flash"\n' });
     assert.deepEqual(rows.map(r => r.path), files);
     assert.equal(rows[1].source, 'env');
   }
@@ -70,7 +80,7 @@ test('a worker failure after changing paths never reports the old executable or 
   fail = true;
   assert.deepEqual(catalog.listClis(), []);
   const rows = await catalog.loadClis();
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   assert.ok(rows.every(r => !r.available && !r.path && r.source === 'probe-error' && r.note));
   fail = false;
   assert.equal((await catalog.loadClis(true))[0].path, '/two');
@@ -176,7 +186,7 @@ test('detection is exception-free: throwing probes degrade to unavailable, never
   const boom = { windowsPathDirs: () => { throw new Error('reg fail'); }, macPathDirs: () => { throw new Error('shell fail'); },
     msixCodexPath: () => { throw new Error('ps fail'); }, npmGlobalRoot: () => { throw new Error('npm fail'); } };
   const list = detectClis({ platform: 'win32', home: 'C:\\Users\\u', env: winEnv, where: () => [], exists: () => false, probes: boom });
-  assert.equal(list.length, 3);
+  assert.equal(list.length, 4);
   assert.ok(list.every(row => row.available === false));
 });
 

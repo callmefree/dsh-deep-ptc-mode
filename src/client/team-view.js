@@ -200,7 +200,7 @@ export function createTeamView({ React, h, tf, useGroupState, MEMBER_NAME, draft
     const [receipt, setReceipt] = React.useState('');
     const repos = team.repos ?? [];
     const members = team.members ?? [];
-    const ids = [...new Set(['codex', 'claude', 'antigravity', ...members.filter(m => m.paired && !m.revoked).map(m => m.id)])];
+    const ids = [...new Set(['codex', 'claude', 'antigravity', 'kimi', ...members.filter(m => m.paired && !m.revoked).map(m => m.id)])];
     const lease = members.find(m => m.id === member)?.lease;
     const send = async op => {
       setReceipt('');

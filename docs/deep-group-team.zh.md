@@ -73,7 +73,7 @@ DSH 使用 `deep_group` 的 `action: "team"`。托管 CLI 使用 `deep_group_tea
 
 平台只把额度和评级提供给用户与当前负责人。Codex 取收到的有效限额窗口中最低剩余百分比，Claude Code 有可识别的使用率事件时换算，其他情况显示未知。百分比以 20% 为参考线。DeepSeek 余额仅由用户点击查询当前宿主账户，人民币普通钱包加赠金满 5 元显示充裕。DSH 使用其他供应商时请填百分比。记录保存在内存，15 分钟或已知窗口重置时间中先到者为准。不同供应商的百分比不可直接换算成费用。
 
-**控制范围**　平台约束看板写入、官方任务卡、托管 CLI 的启动参数、回合、审批与委派。Codex 讨论回合使用只读模式，Claude Code 和 Antigravity 使用各自的计划模式。原生 CLI 是否严格执行计划模式由各自实现决定。独立配对客户端只通过接口受约束，宿主无法拦截它在自己机器上执行的任意命令。显式来源字段能保证平台身份与权限判断，不能保证模型绝不会误读消息内容。
+**控制范围**　平台约束看板写入、官方任务卡、托管 CLI 的启动参数、回合、审批与委派。Codex 讨论回合使用只读模式，Claude Code 和 Antigravity 使用各自的计划模式，Kimi Code 讨论回合禁用写入、命令与子代理工具（2.11.0 的 print 模式不能与 --plan 同用）。原生 CLI 是否严格执行计划模式由各自实现决定。独立配对客户端只通过接口受约束，宿主无法拦截它在自己机器上执行的任意命令。显式来源字段能保证平台身份与权限判断，不能保证模型绝不会误读消息内容。
 
 ## 从界面交接代码
 
@@ -82,7 +82,7 @@ DSH 使用 `deep_group` 的 `action: "team"`。托管 CLI 使用 `deep_group_tea
 3. 成员提交交付后，展开对应工作项。输入目标分支或提交，选择「试合并」检查冲突，选择「检查合入状态」核对目标是否包含该提交。两项均不实际合并。新交付须重新核验。
 4. 外部成员可以把主包中的 [deep-group-member](../skills/deep-group-member/SKILL.md) 整个目录复制到客户端自己的 Skill 目录。配对文件单独保存，不要放进 Skill、聊天或 Git 仓库。
 
-团队进度是一个主 Deep PTC 会话内的共享看板。DSH 本身、Deep Group 启动的 CLI，以及用户另外打开的 Claude Code、Codex、Antigravity 或脚本，都通过本机 DSH Host 上的同一个服务读写它。看板传递意图、状态、消息和回执，Git 携带代码。Deep Assignment Block 仍然掌管任务确认、暂停、主任务验收和深睡：工作项“已交付”或“已验收”都不会关闭 Deep PTC 主任务。
+团队进度是一个主 Deep PTC 会话内的共享看板。DSH 本身、Deep Group 启动的 CLI，以及用户另外打开的 Claude Code、Codex、Antigravity、Kimi Code 或脚本，都通过本机 DSH Host 上的同一个服务读写它。看板传递意图、状态、消息和回执，Git 携带代码。Deep Assignment Block 仍然掌管任务确认、暂停、主任务验收和深睡：工作项“已交付”或“已验收”都不会关闭 Deep PTC 主任务。
 
 ## 用户看到什么
 
@@ -104,7 +104,7 @@ Deep PTC 会话里的 **团队进度** 页签（与 对话 / 轨迹 / 特点卡�
 | --- | --- | --- | --- |
 | 浏览器 | DSH 网页会话 | `user`（含本地路径的私有视图） | `/deep-ptc/group/team` |
 | DSH 模型 | 进程内工具 | `dsh` | `deep_group` 的 `team` 动作 |
-| Deep Group 启动的 CLI | 按成员签发的桥接凭据，休眠、清空、上下文变化时撤销 | `codex` / `claude` / `antigravity` | 桥接 `/v1/team` 及原有群组接口 |
+| Deep Group 启动的 CLI | 按成员签发的桥接凭据，休眠、清空、上下文变化时撤销 | `codex` / `claude` / `antigravity` / `kimi` | 桥接 `/v1/team` 及原有群组接口 |
 | 已配对的外部客户端 | `dgt.<teamId>.<secret>`，只保存其 SHA-256 | `x-…` 成员 | 仅桥接 `/v1/team` |
 
 范围：`read`、`report`、`request`、`review`、`plan`。只读观察者只有 `read`。成员、仓库与配对操作仅限用户；把 DSH 启动的 CLI 移到别的工作树也仅限用户。撤销后该成员下一次调用即被拒绝；重新配对签发新凭据，旧凭据仍被拒绝。

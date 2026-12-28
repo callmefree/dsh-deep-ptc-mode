@@ -167,7 +167,9 @@ export function createGroupHeader({ React, h, ReactDOM, tf, projectionValue, use
                     : t('groupAwake'))
                   : row.available ? t('groupInstalled') : row.appOnly ? t('groupAppOnly')
                     : row.source === 'probe-error' ? t('groupProbeFailed')
-                    : row.source === 'invalid-path' ? t('groupInvalidPath') : t('groupNotFound')),
+                    : row.source === 'invalid-path' ? t('groupInvalidPath')
+                    : row.source === 'unconfigured' ? t('groupNotConfigured') : t('groupNotFound')),
+              !row.available && row.note && !row.appOnly ? h('span', { className: 'dpt-dg-cli-meta', 'data-dpt-group-cli-note': row.id }, row.note) : null,
               row.available && row.path ? h('span', { className: 'dpt-dg-cli-meta', title: row.path }, `${t('groupDetectedSource')}: ${row.source || 'path'}`) : null)),
           h('div', { className: 'dpt-dg-cli-btns' },
             row.awake

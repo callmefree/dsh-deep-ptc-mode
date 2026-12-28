@@ -382,12 +382,14 @@
       "dsh",
       "codex",
       "claude",
-      "antigravity"
+      "antigravity",
+      "kimi"
     ],
     "group/cli-detect.mjs:CLI_IDS": [
       "codex",
       "claude",
-      "antigravity"
+      "antigravity",
+      "kimi"
     ],
     "group/cli-detect.mjs:CLI_META": {
       "codex": {
@@ -410,12 +412,20 @@
         "tabZh": "Antigravity 对话",
         "tabEn": "Antigravity Chat",
         "vendor": "Google"
+      },
+      "kimi": {
+        "id": "kimi",
+        "name": "Kimi Code",
+        "tabZh": "Kimi 对话",
+        "tabEn": "Kimi Chat",
+        "vendor": "Moonshot AI"
       }
     },
     "group/cli-options.mjs:DEFAULT_AUTO_REVIEW_PERMISSION": {
       "codex": "auto-review",
       "antigravity": "auto",
-      "claude": "auto"
+      "claude": "auto",
+      "kimi": "auto"
     },
     "group/cli-options.mjs:GROUP_OPTIONS_PATH": "/deep-ptc/group/options",
     "group/cli-runners.mjs:BRIDGE_CLI_PATH": "<repo>\\lib\\group\\bridge-cli.mjs",
@@ -443,7 +453,8 @@
       "dsh",
       "codex",
       "claude",
-      "antigravity"
+      "antigravity",
+      "kimi"
     ],
     "group/group-state.mjs:CARD_KINDS": [
       "reminder",
@@ -461,7 +472,8 @@
     "group/group-state.mjs:CLI_MEMBER_IDS": [
       "codex",
       "claude",
-      "antigravity"
+      "antigravity",
+      "kimi"
     ],
     "group/group-state.mjs:DELIVERY_STATES": [
       "recorded",
@@ -567,6 +579,7 @@
                 "codex",
                 "claude",
                 "antigravity",
+                "kimi",
                 "all"
               ]
             },
@@ -614,7 +627,7 @@
       },
       {
         "name": "deep_group_delegate_task",
-        "description": "Request to assign a structured task card to another agent (dsh, codex, claude, antigravity). Requires user authorization via an interactive Deep PTC card unless the user already authorized this pair for the session.",
+        "description": "Request to assign a structured task card to another agent (dsh, codex, claude, antigravity, kimi). Requires user authorization via an interactive Deep PTC card unless the user already authorized this pair for the session.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -630,7 +643,8 @@
                 "dsh",
                 "codex",
                 "claude",
-                "antigravity"
+                "antigravity",
+                "kimi"
               ]
             },
             "title": {
@@ -807,7 +821,8 @@
     "native/model-directory.mjs:NATIVE_CHANNELS": [
       "codex",
       "claude",
-      "antigravity"
+      "antigravity",
+      "kimi"
     ],
     "native/model-state.mjs:MODEL_EVENT": "plugin:dsh-deep-ptc-mode/model",
     "native/model-state.mjs:MODEL_VIEW": "deepPtcModel",
@@ -1222,6 +1237,10 @@
       "antigravity": {
         "label": "Antigravity",
         "kind": "cli"
+      },
+      "kimi": {
+        "label": "Kimi Code",
+        "kind": "cli"
       }
     },
     "team/team-ops.mjs:DEFAULT_SCOPES": [
@@ -1342,7 +1361,19 @@
     ],
     "tools/tool-overrides.mjs:name": "deep-ptc-tool-overrides",
     "tools/tool-policy.mjs:QUARANTINE_STRIKES": 3,
-    "tools/tool-policy.mjs:compatibilityPolicy": "## Efficient tool cooperation\n- Search available external capabilities by function using deep_ptc_tools. Load only matching definitions; then use their actual schemas. If none fit, use an admitted official PTC tool. Provider discovery/loaders remain authoritative for provider-specific SDKs.\n- When an external capability fails, read the error: correct wrong input, and retry a temporary failure at most twice. A capability that is unavailable or keeps failing is quarantined for this conversation. Unless the user asks you to investigate it, do not retry, probe, diagnose or repair a quarantined capability; promptly use a working equivalent or the official fallback and focus on finishing the task. Only the user's Reload all tool states button resets quarantine.\n- At task completion, briefly list the failed tool names and their declared plugins (or unknown source) and say there may be a compatibility problem. Do not claim a root cause. Mention completed work first.\n- Preserve authorization, cancellation, the selected shell and managed jobs. Empty results and running/background jobs are not failures. Before replacing a partially completed write or command, read only the task state needed to avoid duplicate effects; this is task recovery, not plugin diagnosis.\n- Search skills through deep_ptc_tools(action=skills), then use the official loader named by loadWith and follow its full instructions. Reuse already-loaded instructions in the current context; discovery summaries are not skill instructions.\n- Never bypass hidden tools, policy denials, cancelled work or an unavailable whole executor. Deep PTC's existing foreground/steering wrappers continue to govern official execution."
+    "tools/tool-policy.mjs:compatibilityPolicy": "## Efficient tool cooperation\n- Search available external capabilities by function using deep_ptc_tools. Load only matching definitions; then use their actual schemas. If none fit, use an admitted official PTC tool. Provider discovery/loaders remain authoritative for provider-specific SDKs.\n- When an external capability fails, read the error: correct wrong input, and retry a temporary failure at most twice. A capability that is unavailable or keeps failing is quarantined for this conversation. Unless the user asks you to investigate it, do not retry, probe, diagnose or repair a quarantined capability; promptly use a working equivalent or the official fallback and focus on finishing the task. Only the user's Reload all tool states button resets quarantine.\n- At task completion, briefly list the failed tool names and their declared plugins (or unknown source) and say there may be a compatibility problem. Do not claim a root cause. Mention completed work first.\n- Preserve authorization, cancellation, the selected shell and managed jobs. Empty results and running/background jobs are not failures. Before replacing a partially completed write or command, read only the task state needed to avoid duplicate effects; this is task recovery, not plugin diagnosis.\n- Search skills through deep_ptc_tools(action=skills), then use the official loader named by loadWith and follow its full instructions. Reuse already-loaded instructions in the current context; discovery summaries are not skill instructions.\n- Never bypass hidden tools, policy denials, cancelled work or an unavailable whole executor. Deep PTC's existing foreground/steering wrappers continue to govern official execution.",
+    "group/kimi-config.mjs:KIMI_MEMBER_ID": "kimi",
+    "group/kimi-config.mjs:KIMI_PLAN_DISABLED_TOOLS": [
+      "Write",
+      "Edit",
+      "Bash",
+      "Agent",
+      "AgentSwarm",
+      "TaskStop",
+      "CronCreate",
+      "CronDelete",
+      "ExitPlanMode"
+    ]
   },
   "packageExports": {
     ".": "./lib/index.mjs",
@@ -6039,6 +6070,7 @@
         "groupModelSection": "可用模型",
         "groupModelTriggerAria": "选择模型与对话强度，当前：{model}",
         "groupNoEffort": "当前模型为固定对话强度",
+        "groupNotConfigured": "未配置",
         "groupNotFound": "未检测到",
         "groupOpenChat": "进入对话",
         "groupPausedNotice": "Deep PTC 已暂停：仅接收和展示回报，阻止自动唤醒与派发。",
@@ -6091,8 +6123,9 @@
         "groupTabAntigravity": "Antigravity 对话",
         "groupTabClaude": "Claude 对话",
         "groupTabCodex": "Codex 对话",
+        "groupTabKimi": "Kimi 对话",
         "groupTitle": "Deep Group",
-        "groupTriggerHint": "展开 Deep Group：唤醒本地 Codex / Claude Code / Antigravity 或查看跨智能体卡片",
+        "groupTriggerHint": "展开 Deep Group：唤醒本地 Codex / Claude Code / Antigravity / Kimi Code 或查看跨智能体卡片",
         "groupWake": "唤醒",
         "groupWaking": "唤醒中…",
         "groupWorkspaceBadge": "同工作区：{name}",
@@ -7211,6 +7244,7 @@
         "groupModelSection": "Available models",
         "groupModelTriggerAria": "Select model and effort, current: {model}",
         "groupNoEffort": "Fixed reasoning effort for this model",
+        "groupNotConfigured": "Not configured",
         "groupNotFound": "Not detected",
         "groupOpenChat": "Open chat",
         "groupPausedNotice": "Deep PTC is paused: incoming reports are recorded and shown, while auto-wake and auto-dispatch are blocked.",
@@ -7263,8 +7297,9 @@
         "groupTabAntigravity": "Antigravity Chat",
         "groupTabClaude": "Claude Chat",
         "groupTabCodex": "Codex Chat",
+        "groupTabKimi": "Kimi Chat",
         "groupTitle": "Deep Group",
-        "groupTriggerHint": "Open Deep Group: wake local Codex / Claude Code / Antigravity or review inter-agent cards",
+        "groupTriggerHint": "Open Deep Group: wake local Codex / Claude Code / Antigravity / Kimi Code or review inter-agent cards",
         "groupWake": "Wake",
         "groupWaking": "Waking…",
         "groupWorkspaceBadge": "Workspace: {name}",
@@ -8149,6 +8184,7 @@
       "data-dpt-done",
       "data-dpt-git",
       "data-dpt-group-chat",
+      "data-dpt-group-cli-note",
       "data-dpt-group-header",
       "data-dpt-group-model",
       "data-dpt-group-model-menu",

@@ -18,9 +18,11 @@ import {
   parseKimiConfig,
   probeKimiOptions,
   resolveKimiHome,
+  withKimiThinkingEffort,
 } from '../lib/group/kimi-config.mjs';
 import { createKimiHomeOverlay, createKimiRunner } from '../lib/group/kimi-runner.mjs';
 import { createCliRunner } from '../lib/group/cli-runners.mjs';
+import { resolveEffectiveSettings } from '../lib/group/cli-options.mjs';
 import { createGroupManager } from '../lib/group/group-manager.mjs';
 import { ALL_MEMBER_IDS, CLI_MEMBER_IDS, GROUP_EVENT, blankGroup, foldGroup, groupRecords, memberLabel } from '../lib/group/group-state.mjs';
 import { buildCliSystemPrompt } from '../lib/group/group-bridge.mjs';
@@ -57,8 +59,14 @@ function fakeChildProcess() {
   child.stderr = new PassThrough();
   child.exitCode = null;
   child.killed = false;
-  child.kill = () => { child.killed = true; child.exitCode = 0; child.emit('exit', 0, 'SIGTERM'); };
+  child.kill = () => { child.killed = true; closeChild(child, 0, 'SIGTERM'); };
   return child;
+}
+
+function closeChild(child, code, signal = null) {
+  child.exitCode = code;
+  child.emit('exit', code, signal);
+  child.emit('close', code, signal);
 }
 
 test('Kimi config parser reads models and disables without copying api_key values', () => {
@@ -117,6 +125,26 @@ test('Kimi availability and options use its own config and report missing config
   assert.equal(resolveKimiHome({ env: { KIMI_CODE_HOME: '~/kimi' }, home: home }), join(home, 'kimi'));
 });
 
+test('Kimi catalog maps support_efforts/default_effort and overrides [thinking] effort', () => {
+  const catalog = kimiCatalogFromConfig({ config: parseKimiConfig(KIMI_CONFIG), env: {} });
+  const model = catalog.models[0];
+  assert.deepEqual(model.efforts.map(item => item.id), ['low', 'high', 'max']);
+  assert.equal(model.efforts.find(item => item.id === 'high').name, 'High');
+  assert.equal(model.defaultEffort, 'high');
+  assert.equal(catalog.defaultEffort, 'high');
+  assert.equal(resolveEffectiveSettings('kimi', {}, catalog).effort, 'high');
+  const fromThinking = kimiCatalogFromConfig({ config: parseKimiConfig(KIMI_CONFIG + '[thinking]\neffort = "low"\n'), env: {} });
+  assert.equal(fromThinking.defaultEffort, 'low');
+  const added = withKimiThinkingEffort(KIMI_CONFIG, 'max');
+  assert.match(added, /\[thinking\]\neffort = "max"\n$/u);
+  assert.equal(parseKimiConfig(added).thinkingEffort, 'max');
+  assert.equal(parseKimiConfig(KIMI_CONFIG).thinkingEffort, '');
+  const replaced = withKimiThinkingEffort(KIMI_CONFIG + '[thinking]\nenabled = true\neffort = "high"\n', 'low');
+  assert.equal(parseKimiConfig(replaced).thinkingEffort, 'low');
+  assert.match(replaced, /enabled = true/u);
+  assert.equal(withKimiThinkingEffort(KIMI_CONFIG, ''), KIMI_CONFIG);
+});
+
 test('Kimi detection defaults to ~/.local/bin/kimi, honors overrides, and shows unconfigured reason', () => {
   assert.equal(CLI_IDS.at(-1), 'kimi');
   assert.equal(CLI_META.kimi.name, 'Kimi Code');
@@ -154,6 +182,10 @@ test('Kimi runner flags and plan tool disabling match Kimi 2.11 print mode', () 
   const disabled = kimiDisabledTools({ settings: { permission: 'plan' }, config, env: {} });
   for (const name of ['Write', 'Edit', 'Bash', 'Agent', 'AgentSwarm', 'WebSearch']) assert.ok(disabled.includes(name), name);
   for (const name of KIMI_PLAN_DISABLED_TOOLS) assert.ok(disabled.includes(name), name);
+  for (const name of ['mcp__deep_group__deep_group_post_card', 'mcp__deep_group__deep_group_send_card', 'mcp__deep_group__deep_group_reply_card', 'mcp__deep_group__deep_group_delegate_task']) {
+    assert.ok(disabled.includes(name), name);
+  }
+  assert.equal(disabled.includes('mcp__deep_group__deep_group_read_state'), false, 'read-only group tools stay available');
   const fromEnv = kimiDisabledTools({ settings: { permission: 'plan' }, config, env: { KIMI_CODE_TOOLS_DISABLED: 'Custom,Write' } });
   assert.equal(fromEnv[0], 'Custom');
   assert.equal(fromEnv.filter(name => name === 'Write').length, 1);
@@ -178,8 +210,7 @@ test('Kimi runner parses real stream-json events and resumes with -S', async () 
         child.stdout.write(JSON.stringify({ role: 'tool', tool_call_id: 'call_1', content: '1\\tMOCK-READ-42' }) + '\n');
         child.stdout.write(JSON.stringify({ role: 'assistant', content: 'KIMI-TOOL-OK' }) + '\n');
         child.stdout.write(JSON.stringify({ role: 'meta', type: 'session.resume_hint', session_id: 'session_abc-123', command: 'kimi -r session_abc-123' }) + '\n');
-        child.exitCode = 0;
-        child.emit('exit', 0, null);
+        closeChild(child, 0);
       });
       return child;
     },
@@ -199,13 +230,130 @@ test('Kimi runner parses real stream-json events and resumes with -S', async () 
   assert.equal(calls[0].args.includes('-S'), false);
   assert.equal(calls[0].args[calls[0].args.indexOf('--model') + 1], 'kimi-k3.2-flash');
   assert.match(calls[0].options.env.DEEP_GROUP_MEMBER, /kimi/u);
+  assert.equal(calls[0].options.env.KIMI_CODE_TOOLS_DISABLED, undefined);
   const r2 = await runner.send('Discuss', { settings: { permission: 'plan' } });
   assert.ok(calls[1].args.includes('-S'));
   assert.equal(calls[1].args[calls[1].args.indexOf('-S') + 1], 'session_abc-123');
   assert.ok(calls[1].options.env.KIMI_CODE_TOOLS_DISABLED.includes('Write'));
   assert.ok(calls[1].options.env.KIMI_CODE_TOOLS_DISABLED.includes('Bash'));
+  assert.ok(calls[1].options.env.KIMI_CODE_TOOLS_DISABLED.includes('mcp__deep_group__deep_group_delegate_task'));
   assert.equal(calls[1].options.env.KIMI_CODE_TOOLS_DISABLED.includes('Read'), false);
   runner.stop();
+});
+
+test('Kimi runner settles on close, flushes residual stdout, and reports signals', async () => {
+  const runner = createKimiRunner({
+    cli: { path: '/fake/kimi', transport: 'binary' },
+    cwd: process.cwd(),
+    sessionId: 'sess-close',
+    bridge: { url: 'http://127.0.0.1:9', token: 'tok' },
+    overlay: false,
+    spawn: () => {
+      const child = fakeChildProcess();
+      setImmediate(() => {
+        child.stdout.write(JSON.stringify({ role: 'assistant', content: 'EARLY' }) + '\n');
+        child.exitCode = 0;
+        child.emit('exit', 0, null);
+        setTimeout(() => {
+          child.stdout.write(JSON.stringify({ role: 'assistant', content: 'FINAL-AFTER-EXIT' }) + '\n'
+            + JSON.stringify({ role: 'meta', type: 'session.resume_hint', session_id: 'session_tail' }));
+          child.emit('close', 0, null);
+        }, 10);
+      });
+      return child;
+    },
+  });
+  const result = await runner.send('close check');
+  assert.equal(result.text, 'FINAL-AFTER-EXIT');
+  assert.equal(result.nativeSessionId, 'session_tail');
+  runner.stop();
+
+  const signalled = createKimiRunner({
+    cli: { path: '/fake/kimi', transport: 'binary' },
+    cwd: process.cwd(),
+    sessionId: 'sess-signal',
+    bridge: { url: 'http://127.0.0.1:9', token: 'tok' },
+    overlay: false,
+    spawn: () => {
+      const child = fakeChildProcess();
+      setImmediate(() => closeChild(child, null, 'SIGKILL'));
+      return child;
+    },
+  });
+  await assert.rejects(signalled.send('signal check'), /SIGKILL/u);
+  signalled.stop();
+});
+
+test('Kimi runner rejects EPIPE, destroyed stdin, and stdin errors without crashing the host', async () => {
+  const makeRunner = spawn => createKimiRunner({
+    cli: { path: '/fake/kimi', transport: 'binary' },
+    cwd: process.cwd(),
+    sessionId: 'sess-epipe',
+    bridge: { url: 'http://127.0.0.1:9', token: 'tok' },
+    overlay: false,
+    spawn,
+  });
+  const writeCallback = makeRunner(() => {
+    const child = fakeChildProcess();
+    const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    child.stdin.write = (_chunk, cb) => { setImmediate(() => cb?.(epipe)); return false; };
+    return child;
+  });
+  await assert.rejects(writeCallback.send('epipe check'), /EPIPE/u);
+  writeCallback.stop();
+  const destroyed = makeRunner(() => {
+    const child = fakeChildProcess();
+    child.stdin.destroy();
+    return child;
+  });
+  await assert.rejects(destroyed.send('destroyed check'), /stdin is not writable/u);
+  destroyed.stop();
+  const streamError = makeRunner(() => {
+    const child = fakeChildProcess();
+    const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    setImmediate(() => child.stdin.emit('error', epipe));
+    return child;
+  });
+  await assert.rejects(streamError.send('stream error check'), /EPIPE/u);
+  streamError.stop();
+});
+
+test('Kimi runner applies thinking effort through the overlay config.toml', async () => {
+  const realHome = mkdtempSync(join(tmpdir(), 'kpt-kimi-effort-'));
+  const parent = mkdtempSync(join(tmpdir(), 'kpt-kimi-effort-home-'));
+  try {
+    writeFileSync(join(realHome, 'config.toml'), KIMI_CONFIG, 'utf8');
+    let overlayHome = '';
+    let envEffort = '';
+    let overlayConfig = '';
+    const runner = createKimiRunner({
+      cli: { path: '/fake/kimi', transport: 'binary' },
+      cwd: process.cwd(),
+      sessionId: 'sess-effort',
+      bridge: { url: 'http://127.0.0.1:9', token: 'tok' },
+      initialSettings: { model: 'kimi-k3.2-flash', effort: 'low', permission: 'auto' },
+      env: { KIMI_CODE_HOME: realHome },
+      home: parent,
+      spawn: (_cmd, _args, options) => {
+        overlayHome = options.env.KIMI_CODE_HOME;
+        envEffort = options.env.KIMI_MODEL_THINKING_EFFORT;
+        overlayConfig = readFileSync(join(overlayHome, 'config.toml'), 'utf8');
+        const child = fakeChildProcess();
+        setImmediate(() => closeChild(child, 0));
+        return child;
+      },
+    });
+    try {
+      await runner.send('Effort check');
+      assert.notEqual(overlayHome, realHome);
+      assert.equal(envEffort, 'low');
+      assert.equal(parseKimiConfig(overlayConfig).thinkingEffort, 'low');
+      assert.equal(readFileSync(join(realHome, 'config.toml'), 'utf8'), KIMI_CONFIG, 'user config stays untouched');
+    } finally { runner.stop(); }
+  } finally {
+    rmSync(realHome, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 test('Kimi runner rejects failed turns and creates a scoped home overlay with deep_group MCP', async () => {
@@ -223,7 +371,11 @@ test('Kimi runner rejects failed turns and creates a scoped home overlay with de
     });
     try {
       assert.notEqual(overlay.dir, realHome);
-      assert.equal(lstatSync(join(overlay.dir, 'config.toml')).isSymbolicLink(), true);
+      assert.equal(lstatSync(join(overlay.dir, 'config.toml')).isSymbolicLink(), false);
+      assert.equal(readFileSync(join(overlay.dir, 'config.toml'), 'utf8'), KIMI_CONFIG);
+      overlay.writeConfig('low');
+      assert.equal(parseKimiConfig(readFileSync(join(overlay.dir, 'config.toml'), 'utf8')).thinkingEffort, 'low');
+      assert.equal(readFileSync(join(realHome, 'config.toml'), 'utf8'), KIMI_CONFIG, 'user config stays untouched');
       assert.equal(lstatSync(join(overlay.dir, 'sessions')).isSymbolicLink(), true);
       const mcp = JSON.parse(readFileSync(join(overlay.dir, 'mcp.json'), 'utf8'));
       assert.ok(mcp.mcpServers.existing);
@@ -248,8 +400,7 @@ test('Kimi runner rejects failed turns and creates a scoped home overlay with de
       const child = fakeChildProcess();
       setImmediate(() => {
         child.stdout.write(JSON.stringify({ type: 'error', code: 'occupied', message: 'Session is occupied' }) + '\n');
-        child.exitCode = 0;
-        child.emit('exit', 0, null);
+        closeChild(child, 0);
       });
       return child;
     },
@@ -267,8 +418,7 @@ test('Kimi runner rejects failed turns and creates a scoped home overlay with de
       const child = fakeChildProcess();
       setImmediate(() => {
         child.stderr.write('error: No model configured.\n');
-        child.exitCode = 1;
-        child.emit('exit', 1, null);
+        closeChild(child, 1);
       });
       return child;
     },
@@ -346,6 +496,7 @@ test('Kimi joins the built-in member registry, team roster, MCP schemas, prompt,
     assert.ok(manager.snapshotOf(session.id).awake.includes('kimi'));
     await manager.sendToCli(session, 'kimi', 'hello');
     assert.equal(captured[0].member, 'kimi');
+    assert.equal(captured[0].initialSettings.effort, 'high');
     assert.equal(captured[0].turns[0].settings.permission, 'auto');
     assert.equal(captured[0].turns[0].settings.model, 'kimi-k3.2-flash');
     await manager.sendToCli(session, 'kimi', 'discuss only', { role: 'consultation', from: 'codex' });

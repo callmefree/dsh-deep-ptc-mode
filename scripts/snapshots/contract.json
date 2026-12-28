@@ -1372,7 +1372,11 @@
       "TaskStop",
       "CronCreate",
       "CronDelete",
-      "ExitPlanMode"
+      "ExitPlanMode",
+      "mcp__deep_group__deep_group_post_card",
+      "mcp__deep_group__deep_group_send_card",
+      "mcp__deep_group__deep_group_reply_card",
+      "mcp__deep_group__deep_group_delegate_task"
     ]
   },
   "packageExports": {
